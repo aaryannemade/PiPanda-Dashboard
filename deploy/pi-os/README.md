@@ -4,7 +4,7 @@ PiPanda targets a Raspberry Pi Zero 2 W running **64-bit Raspberry Pi OS
 Lite**. The release installer contains the static ARM64 backend, compiled
 SolidJS frontend, go2rtc, deployment scripts, systemd units and nginx site. The
 Pi does not need Zig, Bun, Nix or a repository checkout. Node.js 18+ is installed
-for the on-demand signing-key refresh helper only; the dashboard backend itself
+for the startup and on-demand signing-key refresh helper only; the dashboard backend itself
 remains a standalone static binary.
 
 ## Runtime layout
@@ -115,7 +115,15 @@ login is required before the dashboard opens.
 
 ## Provision or refresh command-signing keys
 
-After logging in through Settings, run on the Pi:
+On every `pipanda.service` start (including reboots and service restarts), the Pi
+fetches and verifies current signing credentials before the backend loads them.
+The backend then re-registers the app certificate with the printer on connection.
+This uses the saved Bambu login and the service's `PIPANDA_STATE_DIR`. If the Pi is
+offline, provisioning fails, or no login is saved yet, startup continues with any
+existing keys; saved login credentials are never reset. Expired existing keys may
+still prevent signed controls until a successful refresh.
+
+After the first login through Settings, or to refresh manually, run on the Pi:
 
 ```sh
 sudo pipanda-signing-refresh --restart

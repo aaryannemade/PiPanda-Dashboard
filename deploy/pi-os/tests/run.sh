@@ -120,6 +120,12 @@ test -f "$tmp/staged/etc/pipanda/pipanda.env"
 test -f "$tmp/staged/etc/systemd/system/pipanda.service"
 grep --fixed-strings 'Environment=PIPANDA_STATE_DIR=.' \
   "$tmp/staged/etc/systemd/system/pipanda.service" >/dev/null
+# Execute the exact pre-start hook shipped in the unit, without systemd/root.
+startup_refresh="$(sed -n 's|^ExecStartPre=-/usr/local/bin/||p' "$tmp/staged/etc/systemd/system/pipanda.service")"
+test "$startup_refresh" = pipanda-signing-refresh
+cmp "$MODULE_DIR/$startup_refresh" "$tmp/staged/usr/local/bin/$startup_refresh"
+awk '/^ExecStartPre=/ { pre = NR } /^ExecStart=/ { if (!pre || pre >= NR) exit 1; found = 1 }
+     END { if (!found) exit 1 }' "$tmp/staged/etc/systemd/system/pipanda.service"
 test -f "$tmp/staged/etc/systemd/system/pipanda-camera.service"
 test -f "$tmp/staged/etc/nginx/sites-available/pipanda"
 test -L "$tmp/staged/etc/nginx/sites-enabled/pipanda"
@@ -173,9 +179,44 @@ done
 test ! -e "$PIPANDA_TEST_SYSTEMCTL"
 test -z "$(find "$signing_state" -maxdepth 1 -type d -name '.signing-refresh.*' -print -quit)"
 
+# Each service start refreshes before the signer is loaded, honors the service's
+# relative state directory, and leaves the saved login untouched.
+cp "$signing_state/credentials.json" "$tmp/saved-credentials.json"
+for start in 1 2; do
+  for name in slicer_key.pem slicer_cert.pem slicer_crl.pem slicer_cert_id.txt; do
+    printf 'stale on start %s\n' "$start" >"$signing_state/$name"
+  done
+  (
+    cd "$signing_state"
+    PIPANDA_STATE_DIR=. bash "$MODULE_DIR/$startup_refresh" >"$tmp/signing-log"
+  )
+  for name in slicer_key.pem slicer_cert.pem slicer_crl.pem slicer_cert_id.txt; do
+    grep -Fx "renewed $name" "$signing_state/$name" >/dev/null
+  done
+  cmp "$tmp/saved-credentials.json" "$signing_state/credentials.json"
+done
+
+# Offline startup preserves the last keys; the unit's '-' prefix allows the
+# backend to proceed despite this helper failure. First boot without login also
+# fails without creating signing material or calling systemctl recursively.
+if PIPANDA_STATE_DIR="$signing_state" PIPANDA_TEST_SIGNING_FAIL=1 \
+  bash "$MODULE_DIR/$startup_refresh" >"$tmp/signing-log" 2>&1; then
+  echo "Startup refresh accepted a failed provisioner" >&2; exit 1
+fi
+for name in slicer_key.pem slicer_cert.pem slicer_crl.pem slicer_cert_id.txt; do
+  grep -Fx "renewed $name" "$signing_state/$name" >/dev/null
+done
+mkdir -p "$tmp/no-login"
+if PIPANDA_STATE_DIR="$tmp/no-login" bash "$MODULE_DIR/$startup_refresh" >"$tmp/signing-log" 2>&1; then
+  echo "Startup refresh accepted missing login credentials" >&2; exit 1
+fi
+test ! -e "$tmp/no-login/slicer_key.pem"
+test ! -e "$PIPANDA_TEST_SYSTEMCTL"
+cmp "$tmp/saved-credentials.json" "$signing_state/credentials.json"
+
 # Refuse concurrent refreshes before running the provisioner.
 (
-  exec 8>"$signing_state/.signing-refresh.lock"
+  exec 8<"$signing_state"
   flock -n 8
   if bash "$MODULE_DIR/pipanda-signing-refresh" --state-dir "$signing_state" >"$tmp/signing-log" 2>&1; then
     echo "Signing refresh ignored the refresh lock" >&2; exit 1

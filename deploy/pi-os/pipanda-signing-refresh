@@ -5,7 +5,7 @@ set -euo pipefail
 umask 077
 
 SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-STATE_DIR="/var/lib/pipanda"
+STATE_DIR="${PIPANDA_STATE_DIR:-/var/lib/pipanda}"
 RESTART=0
 
 usage() {
@@ -17,7 +17,7 @@ Existing credentials are preserved if provisioning or verification fails.
 
 Options:
   --restart         restart pipanda.service after successful refresh
-  --state-dir PATH  override /var/lib/pipanda (must be an absolute path)
+  --state-dir PATH  override PIPANDA_STATE_DIR or /var/lib/pipanda (absolute path)
   -h, --help        show this help
 
 Without --restart, restart the backend manually to load the new keys.
@@ -60,8 +60,9 @@ node -e 'if (Number(process.versions.node.split(".")[0]) < 18) process.exit(1)' 
   exit 1
 }
 
-# Serialize refreshes without stopping monitoring while network IO runs.
-exec 9>"$STATE_DIR/.signing-refresh.lock"
+# Lock the directory itself so manual root refreshes and DynamicUser startup
+# refreshes share a lock without leaving a root-owned lock file behind.
+exec 9<"$STATE_DIR"
 flock -n 9 || { echo "Another signing refresh is already running" >&2; exit 1; }
 
 staging="$(mktemp -d "$STATE_DIR/.signing-refresh.XXXXXX")"

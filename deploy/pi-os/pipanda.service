@@ -14,6 +14,9 @@ WorkingDirectory=/var/lib/pipanda
 # the credentials store ensures its directory exists.
 Environment=PIPANDA_STATE_DIR=.
 EnvironmentFile=-/etc/pipanda/pipanda.env
+# Refresh before the backend loads its signer, including after a reboot.
+# Offline/expired-login failures must not prevent monitoring with existing keys.
+ExecStartPre=-/usr/local/bin/pipanda-signing-refresh
 ExecStart=/usr/local/bin/pipanda serve
 Restart=on-failure
 RestartSec=3s
