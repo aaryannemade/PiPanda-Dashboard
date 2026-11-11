@@ -334,6 +334,71 @@ pub const Session = struct {
         try self.waitForAcknowledgement();
     }
 
+    pub const Heater = enum { nozzle, bed };
+    pub const Fan = enum(u8) { part = 1, aux = 2, chamber = 3 };
+
+    pub const TemperatureCommand = struct {
+        heater: Heater,
+        target: u16,
+
+        pub fn validate(self: @This()) error{InvalidValue}!void {
+            // P1S hardware limits. Zero explicitly disables the heater.
+            if (self.target > (if (self.heater == .nozzle) @as(u16, 300) else 100))
+                return error.InvalidValue;
+        }
+
+        pub fn gcode(self: @This(), buffer: []u8) ![]const u8 {
+            try self.validate();
+            return std.fmt.bufPrint(buffer, "{s} S{d}\n", .{
+                if (self.heater == .nozzle) "M104" else "M140", self.target,
+            });
+        }
+    };
+
+    pub const FanCommand = struct {
+        fan: Fan,
+        percent: u8,
+
+        pub fn validate(self: @This()) error{InvalidValue}!void {
+            if (self.percent > 100) return error.InvalidValue;
+        }
+
+        pub fn gcode(self: @This(), buffer: []u8) ![]const u8 {
+            try self.validate();
+            const pwm = (@as(u16, self.percent) * 255 + 50) / 100;
+            return std.fmt.bufPrint(buffer, "M106 P{d} S{d}\n", .{ @intFromEnum(self.fan), pwm });
+        }
+    };
+
+    pub fn setTemperature(self: *Session, command: TemperatureCommand) (PrintCommandError || error{InvalidValue})!void {
+        try command.validate();
+        var buffer: [32]u8 = undefined;
+        const gcode = command.gcode(&buffer) catch unreachable;
+        return self.sendControlGcode(gcode);
+    }
+
+    pub fn setFan(self: *Session, command: FanCommand) (PrintCommandError || error{InvalidValue})!void {
+        try command.validate();
+        var buffer: [32]u8 = undefined;
+        const gcode = command.gcode(&buffer) catch unreachable;
+        return self.sendControlGcode(gcode);
+    }
+
+    /// Only bounded, typed controls reach this seam; raw G-code is not an API.
+    fn sendControlGcode(self: *Session, gcode: []const u8) PrintCommandError!void {
+        if (self.signer == null) return error.CommandSigningRequired;
+        self.command_mutex.lock(self.io) catch return error.Canceled;
+        defer self.command_mutex.unlock(self.io);
+        const sequence_id = self.takeSequenceId();
+        try self.expectAcknowledgement(sequence_id, "gcode_line");
+        try self.sendCommand(.{ .print = .{
+            .sequence_id = sequence_id,
+            .command = "gcode_line",
+            .param = gcode,
+        } });
+        try self.waitForAcknowledgement();
+    }
+
     fn expectAcknowledgement(self: *Session, id: []const u8, command: []const u8) PrintCommandError!void {
         if (self.signer != null) {
             const start = Io.Timestamp.now(self.io, .awake);
@@ -407,7 +472,9 @@ pub const Session = struct {
     ) ![]u8 {
         self.status_mutex.lock(self.io) catch return error.Canceled;
         defer self.status_mutex.unlock(self.io);
-        return self.status.dashboardJson(gpa, meta);
+        var session_meta = meta;
+        session_meta.signed_controls = self.signer != null;
+        return self.status.dashboardJson(gpa, session_meta);
     }
 
     /// The current job name, duplicated so it survives the next status merge
@@ -446,6 +513,34 @@ pub const Session = struct {
 
 fn withoutUserPrefix(username: []const u8) []const u8 {
     return if (std.mem.startsWith(u8, username, "u_")) username[2..] else username;
+}
+
+test "heater controls generate bounded non-blocking P1S G-code" {
+    var buffer: [32]u8 = undefined;
+    try std.testing.expectEqualStrings("M104 S300\n", try (Session.TemperatureCommand{ .heater = .nozzle, .target = 300 }).gcode(&buffer));
+    try std.testing.expectEqualStrings("M140 S100\n", try (Session.TemperatureCommand{ .heater = .bed, .target = 100 }).gcode(&buffer));
+    inline for (.{ Session.Heater.nozzle, Session.Heater.bed }) |heater| {
+        const off: Session.TemperatureCommand = .{ .heater = heater, .target = 0 };
+        try std.testing.expect(std.mem.endsWith(u8, try off.gcode(&buffer), " S0\n"));
+        try std.testing.expectError(error.InvalidValue, (Session.TemperatureCommand{ .heater = heater, .target = 301 }).validate());
+    }
+    try std.testing.expectError(error.InvalidValue, (Session.TemperatureCommand{ .heater = .bed, .target = 101 }).validate());
+}
+
+test "fan controls map each P1S fan and round percentage to PWM" {
+    var buffer: [32]u8 = undefined;
+    try std.testing.expectEqualStrings("M106 P1 S0\n", try (Session.FanCommand{ .fan = .part, .percent = 0 }).gcode(&buffer));
+    try std.testing.expectEqualStrings("M106 P2 S128\n", try (Session.FanCommand{ .fan = .aux, .percent = 50 }).gcode(&buffer));
+    try std.testing.expectEqualStrings("M106 P3 S255\n", try (Session.FanCommand{ .fan = .chamber, .percent = 100 }).gcode(&buffer));
+    try std.testing.expectError(error.InvalidValue, (Session.FanCommand{ .fan = .part, .percent = 101 }).validate());
+}
+
+test "heater and fan commands never publish without signing credentials" {
+    // The signing guard must run before touching the transport or IO fields.
+    var session: Session = undefined;
+    session.signer = null;
+    try std.testing.expectError(error.CommandSigningRequired, session.setTemperature(.{ .heater = .nozzle, .target = 200 }));
+    try std.testing.expectError(error.CommandSigningRequired, session.setFan(.{ .fan = .part, .percent = 50 }));
 }
 
 const Acknowledgement = struct {

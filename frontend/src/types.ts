@@ -66,6 +66,8 @@ export interface Dashboard {
   capabilities: {
     light_control: boolean;
     print_control: boolean;
+    temperature_control: boolean;
+    fan_control: boolean;
     motion_control: boolean;
     extruder_control: boolean;
     print_again: boolean;
@@ -77,6 +79,8 @@ export interface Dashboard {
 export type SpeedLevel = "silent" | "standard" | "sport" | "ludicrous";
 
 export type PrintAction = "pause" | "resume" | "stop";
+export type Heater = "nozzle" | "bed";
+export type PrinterFan = "part" | "aux" | "chamber";
 
 export interface Temperature {
   current: number | null;

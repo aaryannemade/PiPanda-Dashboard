@@ -450,6 +450,8 @@ const Route = enum {
     light,
     print_control,
     print_speed,
+    temperature_control,
+    fan_control,
     auth_status,
     auth_login,
     auth_code,
@@ -477,6 +479,8 @@ fn route(target: []const u8) Route {
     if (std.mem.eql(u8, path, "/api/v1/controls/light")) return .light;
     if (std.mem.eql(u8, path, "/api/v1/controls/print")) return .print_control;
     if (std.mem.eql(u8, path, "/api/v1/controls/speed")) return .print_speed;
+    if (std.mem.eql(u8, path, "/api/v1/controls/temperature")) return .temperature_control;
+    if (std.mem.eql(u8, path, "/api/v1/controls/fan")) return .fan_control;
     if (std.mem.eql(u8, path, "/api/v1/auth/status")) return .auth_status;
     if (std.mem.eql(u8, path, "/api/v1/auth/login")) return .auth_login;
     if (std.mem.eql(u8, path, "/api/v1/auth/code")) return .auth_code;
@@ -571,6 +575,11 @@ fn serveRequest(request: *std.http.Server.Request, context: *Context) !void {
             if (request.head.method != .POST)
                 return methodNotAllowed(request, "POST, OPTIONS");
             return setPrintSpeed(request, context);
+        },
+        .temperature_control, .fan_control => |control| {
+            if (request.head.method != .POST)
+                return methodNotAllowed(request, "POST, OPTIONS");
+            return setDeviceValue(request, context, control);
         },
         .auth_status => {
             if (request.head.method != .GET and request.head.method != .HEAD)
@@ -863,6 +872,54 @@ fn setPrintSpeed(request: *std.http.Server.Request, context: *Context) !void {
     }, .{});
     defer context.gpa.free(response);
     return respondJson(request, response, .accepted);
+}
+
+fn parseDeviceValue(comptime T: type, arena: Allocator, body: []const u8) !T {
+    const command = std.json.parseFromSliceLeaky(T, arena, body, .{
+        .ignore_unknown_fields = false,
+    }) catch return error.InvalidBody;
+    command.validate() catch return error.InvalidBody;
+    return command;
+}
+
+fn setDeviceValue(request: *std.http.Server.Request, context: *Context, control: Route) !void {
+    if (!hasJsonContentType(request))
+        return respondError(request, .unsupported_media_type, "unsupported_media_type", "Content-Type must be application/json");
+    const body = readBody(request, context, 1024) catch |err| return switch (err) {
+        error.BodyTooLarge => respondErrorClose(request, .payload_too_large, "body_too_large", "request body exceeds 1 KiB"),
+        else => respondErrorClose(request, .bad_request, "invalid_body", "could not read request body"),
+    };
+    defer context.gpa.free(body);
+    var arena: std.heap.ArenaAllocator = .init(context.gpa);
+    defer arena.deinit();
+
+    // Validate before looking up a session; untrusted input never becomes G-code.
+    const command: union(enum) {
+        temperature: printer.Session.TemperatureCommand,
+        fan: printer.Session.FanCommand,
+    } = if (control == .temperature_control)
+        .{ .temperature = parseDeviceValue(printer.Session.TemperatureCommand, arena.allocator(), body) catch
+            return respondError(request, .unprocessable_entity, "invalid_body", "expected heater nozzle (0-300 C) or bed (0-100 C), and integer target") }
+    else
+        .{ .fan = parseDeviceValue(printer.Session.FanCommand, arena.allocator(), body) catch
+            return respondError(request, .unprocessable_entity, "invalid_body", "expected fan part|aux|chamber and integer percent (0-100)") };
+
+    context.lockAuth();
+    const session = context.session;
+    context.unlockAuth();
+    const active = session orelse
+        return respondError(request, .service_unavailable, "not_connected", "not logged in or no printer selected");
+    if (!context.online.load(.acquire))
+        return respondError(request, .service_unavailable, "printer_unavailable", "Printer is offline.");
+
+    (switch (command) {
+        .temperature => |value| active.setTemperature(value),
+        .fan => |value| active.setFan(value),
+    }) catch |err| return switch (err) {
+        error.InvalidValue => respondError(request, .unprocessable_entity, "invalid_body", "value exceeds P1S limits"),
+        else => printCommandError(request, @errorCast(err)),
+    };
+    return respondJson(request, "{\"accepted\":true}", .accepted);
 }
 
 // --- Authentication -------------------------------------------------------
@@ -1794,6 +1851,8 @@ test route {
     try std.testing.expectEqual(Route.light, route("/api/v1/controls/light"));
     try std.testing.expectEqual(Route.print_control, route("/api/v1/controls/print"));
     try std.testing.expectEqual(Route.print_speed, route("/api/v1/controls/speed"));
+    try std.testing.expectEqual(Route.temperature_control, route("/api/v1/controls/temperature"));
+    try std.testing.expectEqual(Route.fan_control, route("/api/v1/controls/fan?test=1"));
     try std.testing.expectEqual(Route.auth_login, route("/api/v1/auth/login"));
     try std.testing.expectEqual(Route.auth_status, route("/api/v1/auth/status"));
     try std.testing.expectEqual(Route.auth_devices, route("/api/v1/auth/devices"));
@@ -1953,6 +2012,26 @@ test parseSpeedBody {
     try std.testing.expectEqual(printer.Session.SpeedLevel.ludicrous, try parseSpeedBody(arena.allocator(), "{\"level\":\"ludicrous\"}"));
     try std.testing.expectError(error.InvalidBody, parseSpeedBody(arena.allocator(), "{\"level\":\"turbo\"}"));
     try std.testing.expectError(error.InvalidBody, parseSpeedBody(arena.allocator(), "{}"));
+}
+
+test "device controls reject unsafe, fractional, missing and injectable values" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const temperature = try parseDeviceValue(printer.Session.TemperatureCommand, a, "{\"heater\":\"bed\",\"target\":0}");
+    try std.testing.expectEqual(@as(u16, 0), temperature.target);
+    for ([_][]const u8{
+        "{}",                                           "{\"heater\":\"chamber\",\"target\":50}",
+        "{\"heater\":\"nozzle\",\"target\":301}",       "{\"heater\":\"bed\",\"target\":101}",
+        "{\"heater\":\"nozzle\",\"target\":-1}",        "{\"heater\":\"nozzle\",\"target\":1.5}",
+        "{\"heater\":\"bed\",\"target\":\"60\\nG28\"}", "{\"heater\":\"bed\",\"target\":60,\"gcode\":\"G28\"}",
+    }) |body| try std.testing.expectError(error.InvalidBody, parseDeviceValue(printer.Session.TemperatureCommand, a, body));
+    const fan = try parseDeviceValue(printer.Session.FanCommand, a, "{\"fan\":\"chamber\",\"percent\":100}");
+    try std.testing.expectEqual(@as(u8, 100), fan.percent);
+    for ([_][]const u8{
+        "{}",                               "{\"fan\":\"heatbreak\",\"percent\":0}", "{\"fan\":\"part\",\"percent\":101}",
+        "{\"fan\":\"aux\",\"percent\":-1}", "{\"fan\":\"aux\",\"percent\":0.5}",     "{\"fan\":\"part\",\"percent\":50,\"param\":\"G28\"}",
+    }) |body| try std.testing.expectError(error.InvalidBody, parseDeviceValue(printer.Session.FanCommand, a, body));
 }
 
 test parseRegion {

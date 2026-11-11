@@ -1,4 +1,4 @@
-import type { AuthStatus, Dashboard, Device, HomeAssistantConfig, HomeAssistantEntities, HomeAssistantEntityState, HomeAssistantGroup, LoginResult, MakerworldDetail, MakerworldPage, PrintAction, SpeedLevel } from "./types";
+import type { AuthStatus, Dashboard, Device, Heater, PrinterFan, HomeAssistantConfig, HomeAssistantEntities, HomeAssistantEntityState, HomeAssistantGroup, LoginResult, MakerworldDetail, MakerworldPage, PrintAction, SpeedLevel } from "./types";
 
 const apiBase = (import.meta.env.VITE_API_BASE ?? "").replace(/\/$/, "");
 
@@ -80,6 +80,24 @@ export function setPrintSpeed(level: SpeedLevel, signal?: AbortSignal): Promise<
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ level }),
+    signal,
+  });
+}
+
+export function setPrinterTemperature(heater: Heater, target: number, signal?: AbortSignal): Promise<{ accepted: boolean }> {
+  return apiRequest("/api/v1/controls/temperature", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ heater, target }),
+    signal,
+  });
+}
+
+export function setPrinterFan(fan: PrinterFan, percent: number, signal?: AbortSignal): Promise<{ accepted: boolean }> {
+  return apiRequest("/api/v1/controls/fan", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ fan, percent }),
     signal,
   });
 }

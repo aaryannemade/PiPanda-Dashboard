@@ -14,5 +14,5 @@ export const EMPTY_DASHBOARD: Dashboard = {
     extruder: { available: false, nozzle_diameter: null },
   },
   filament: { ams: null, external_spool: null, library: { available: false, roll_count: null } },
-  capabilities: { light_control: false, print_control: false, motion_control: false, extruder_control: false, print_again: false, job_rating: false, filament_library: false },
+  capabilities: { light_control: false, print_control: false, temperature_control: false, fan_control: false, motion_control: false, extruder_control: false, print_again: false, job_rating: false, filament_library: false },
 };

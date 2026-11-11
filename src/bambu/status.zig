@@ -113,6 +113,7 @@ pub const Status = struct {
         model: []const u8,
         camera_url: []const u8,
         online: bool,
+        signed_controls: bool = false,
         /// Path to the cached plate render, or null when there is none. Neither
         /// this nor `job_profile` is in the printer's MQTT document: both come
         /// from the cloud task record and are resolved by the caller, which
@@ -192,6 +193,8 @@ pub const Status = struct {
             .capabilities = .{
                 .light_control = true,
                 .print_control = true,
+                .temperature_control = meta.signed_controls,
+                .fan_control = meta.signed_controls,
                 .motion_control = false,
                 .extruder_control = false,
                 .print_again = false,
@@ -522,4 +525,25 @@ test "dashboard projection carries cloud job metadata when the caller resolved i
     try std.testing.expectEqualStrings("Benchy", job.get("name").?.string);
     const print = parsed.value.object.get("controls").?.object.get("print").?.object;
     try std.testing.expectEqualStrings("sport", print.get("speed_level").?.string);
+}
+
+test "heater and fan capabilities require loaded signing credentials" {
+    var status = try Status.init(std.testing.allocator);
+    defer status.deinit();
+    for ([_]bool{ false, true }) |signed| {
+        const json = try status.dashboardJson(std.testing.allocator, .{
+            .device_id = "test",
+            .name = "Panda",
+            .model = "P1S",
+            .camera_url = "",
+            .online = true,
+            .signed_controls = signed,
+        });
+        defer std.testing.allocator.free(json);
+        const parsed = try std.json.parseFromSlice(Value, std.testing.allocator, json, .{});
+        defer parsed.deinit();
+        const capabilities = parsed.value.object.get("capabilities").?.object;
+        try std.testing.expectEqual(signed, capabilities.get("temperature_control").?.bool);
+        try std.testing.expectEqual(signed, capabilities.get("fan_control").?.bool);
+    }
 }

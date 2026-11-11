@@ -109,8 +109,8 @@ export function HomeAssistantCard() {
 
       <p class="settings-muted">
         Create a long-lived access token in Home Assistant under your profile, at the bottom of the
-        Security tab. Tap the dashboard's light, temperature, or fan cards to read and control the
-        entities configured here.
+        Security tab. Open the dashboard's light card, or use Home temperatures and Home fans
+        inside the temperature and fan popups to access these entities. Printer controls are separate.
       </p>
 
       <Show when={error()}>

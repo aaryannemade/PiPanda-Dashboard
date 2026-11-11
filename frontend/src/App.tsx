@@ -215,6 +215,8 @@ function App() {
                     controls={data().controls}
                     printState={data().printer.state}
                     printControlAvailable={isOnline() && data().capabilities.print_control}
+                    temperatureControlAvailable={isOnline() && data().capabilities.temperature_control}
+                    fanControlAvailable={isOnline() && data().capabilities.fan_control}
                     printPending={printPending()}
                     onPrintCommand={(command) => void sendPrintCommand(command)}
                     lightControlAvailable={data().capabilities.light_control}

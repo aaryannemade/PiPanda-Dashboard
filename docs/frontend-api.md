@@ -13,10 +13,10 @@ documents.
 | Camera | Live printer image/video and page indicator | Pi Camera Module 3 through go2rtc | Player URL and stream name |
 | Current job | Thumbnail, job name, profile subtitle, percentage, result, progress bar, layer count | Printer MQTT plus Bambu cloud history | Live name, state, progress, time and layers, plus plate render and model name from cloud history |
 | Job actions | Print again and five-star rating | Bambu cloud history/model APIs | Advertised as unavailable |
-| Nozzle and extruder | Current and target nozzle temperature, nozzle graphic, detail link | Printer MQTT | Read-only temperatures and nozzle diameter |
+| Nozzle and extruder | Current and target nozzle temperature, nozzle graphic, detail link | Printer MQTT | Signed temperature targets; read-only nozzle diameter |
 | Motion | XYZ controls and detail link | Printer command protocol | Advertised as unavailable |
 | Light | Current state and toggle | Printer MQTT and `system.ledctrl` | Read and write |
-| Additional controls | Bed temperature and cooling, auxiliary and chamber fans | Printer MQTT | Read-only values |
+| Additional controls | Bed temperature and cooling, auxiliary and chamber fans | Printer MQTT | Signed bed targets and fan speeds |
 | Filament | AMS selector, external spool selector, humidity, active slot | Printer MQTT `ams` and `vt_tray` | Raw live values |
 | AMS slots | Slot ID, material, color, remaining amount and active/loaded state | Printer MQTT tray objects | Raw live values |
 | Filament library | Roll count and Add Filament | Bambu cloud filament library | Advertised as unavailable |
@@ -126,6 +126,8 @@ Returns the complete frontend bootstrap document:
   "capabilities": {
     "light_control": true,
     "print_control": true,
+    "temperature_control": true,
+    "fan_control": true,
     "motion_control": false,
     "extruder_control": false,
     "print_again": false,
@@ -142,6 +144,42 @@ include `id`, `tray_type`, `tray_color`, `remain`, `tray_info_idx` and
 
 The P1S has no trustworthy chamber temperature probe, so chamber temperature is
 always `null` even though its firmware reports a bogus value.
+
+`temperature_control` and `fan_control` are true only when signing credentials
+are loaded. The UI also requires the printer to be online. Existing Home
+Assistant entities remain accessible through **Home temperatures** and **Home
+fans** inside the printer popups; they are separate from printer controls.
+The dashboard cards show readings only: click the temperature card or fan strip
+to open their controls. Popups support keyboard navigation, Escape, backdrop
+dismissal, and focus restoration.
+
+### `POST /api/v1/controls/temperature`
+
+Accepts `{"heater":"nozzle","target":220}` or `{"heater":"bed","target":60}`.
+Targets are whole degrees Celsius: nozzle **0–300**, bed **0–100** (P1S limits).
+Zero turns the heater off. The P1S has no chamber heater.
+
+### `POST /api/v1/controls/fan`
+
+Accepts `{"fan":"part","percent":50}`; fan is `part`, `aux`, or `chamber`, and
+percent is a whole number **0–100**. Zero turns that fan off. Heatbreak fan
+control is deliberately not exposed.
+
+Both endpoints require `Content-Type: application/json` (otherwise `415`), an
+online session and signing credentials. Invalid,
+missing, out-of-range, or unknown fields return `422` without publishing.
+Typed controls generate non-blocking `M104` / `M140` or `M106 P1/P2/P3` G-code
+inside the existing signed `print.gcode_line` envelope; arbitrary G-code is not
+accepted. `202 {"accepted":true}` means the printer acknowledged the command,
+not that the heater has reached its target. Signature, trust and acknowledgement
+errors use the same responses as print controls.
+
+The UI waits for both acknowledgement and the reported target/fan speed before
+showing confirmation. Fans report quantised levels (0–15), so confirmation
+allows up to seven percentage points of rounding; off requires a reported zero.
+An unconfirmed change times out after 20 seconds without automatically retrying.
+These controls affect active prints, and subsequent print G-code can override
+manual settings.
 
 ### `GET /api/v1/printer/state`
 
