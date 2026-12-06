@@ -21,7 +21,7 @@ while (($#)); do
     *) shift ;;
   esac
 done
-[[ "$url" == https://github.com/aaryannemade/pipanda-dashboard/releases/latest/download/* ]]
+[[ "$url" == https://git.hellish.dev/adg/pipanda-dashboard/releases/download/latest/* ]]
 file="${url##*/}"
 printf '%s\n' "$file" >>"$PIPANDA_TEST_BOOTSTRAP_LOG"
 if [[ "${PIPANDA_TEST_DOWNLOAD_FAIL:-}" == "$file" ]]; then

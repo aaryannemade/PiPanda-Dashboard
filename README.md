@@ -141,24 +141,27 @@ Camera Module 3 -> rpicam-vid -> go2rtc -> WebRTC
 
 ### Generate a release
 
-1. Open this repository on GitHub and select **Actions**.
+1. Open this repository on Forgejo and select **Actions**.
 2. Select **Build Raspberry Pi installer**.
 3. Select **Run workflow**.
 4. Enter a semantic version such as `0.2.0` and start the workflow.
 5. Download the `.run` installer and `.sha256` checksum from the resulting
-   GitHub Release or workflow artifact.
+   Forgejo Release or workflow artifact.
 
 The workflow also generates `pipanda-VERSION-CHANGELOG.md` from commits since
-the previous version tag. After uploading the assets, it marks the release as
-GitHub's **Latest** and provides fixed-name installer/checksum aliases. Version
-tags remain `vVERSION`; a separate moving `latest` Git tag is not needed.
+the previous version tag. It publishes the release only after uploading all
+assets and provides fixed-name installer/checksum aliases. Forgejo selects the
+latest published stable release; version tags remain `vVERSION`, with no moving
+`latest` Git tag. Use a new version for each release: existing releases are not
+overwritten. If publishing fails partway through, remove the incomplete draft
+release in Forgejo before retrying the same version.
 
 ### Install on the Pi
 
 Install or update with one command on the Pi:
 
 ```sh
-curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/aaryannemade/pipanda-dashboard/releases/latest/download/install.sh | bash
+curl -fsSL --proto '=https' --proto-redir '=https' https://git.hellish.dev/adg/pipanda-dashboard/releases/download/latest/install.sh | bash
 ```
 
 The bootstrap downloads into a private temporary directory, verifies the
@@ -172,7 +175,7 @@ Piping a script into Bash executes code from this repository; the checksum
 checks the downloaded installer, not the bootstrap itself. To review first:
 
 ```sh
-curl -fLo install.sh https://github.com/aaryannemade/pipanda-dashboard/releases/latest/download/install.sh
+curl -fLo install.sh https://git.hellish.dev/adg/pipanda-dashboard/releases/download/latest/install.sh
 # Inspect install.sh before running it:
 bash install.sh
 ```
@@ -183,8 +186,8 @@ Download, verify and install the latest published release directly on the Pi
 (the same commands also upgrade an existing installation):
 
 ```sh
-curl -fLO https://github.com/aaryannemade/pipanda-dashboard/releases/latest/download/pipanda-latest-aarch64.run && \
-curl -fLO https://github.com/aaryannemade/pipanda-dashboard/releases/latest/download/pipanda-latest-aarch64.run.sha256 && \
+curl -fLO https://git.hellish.dev/adg/pipanda-dashboard/releases/download/latest/pipanda-latest-aarch64.run && \
+curl -fLO https://git.hellish.dev/adg/pipanda-dashboard/releases/download/latest/pipanda-latest-aarch64.run.sha256 && \
 sha256sum --check pipanda-latest-aarch64.run.sha256 && \
 sudo bash ./pipanda-latest-aarch64.run
 ```
@@ -196,8 +199,8 @@ To pin an older release, versioned downloads are still available:
 
 ```sh
 VERSION=0.2.0
-curl -fLO "https://github.com/aaryannemade/pipanda-dashboard/releases/download/v${VERSION}/pipanda-${VERSION}-aarch64.run" && \
-curl -fLO "https://github.com/aaryannemade/pipanda-dashboard/releases/download/v${VERSION}/pipanda-${VERSION}-aarch64.run.sha256" && \
+curl -fLO "https://git.hellish.dev/adg/pipanda-dashboard/releases/download/v${VERSION}/pipanda-${VERSION}-aarch64.run" && \
+curl -fLO "https://git.hellish.dev/adg/pipanda-dashboard/releases/download/v${VERSION}/pipanda-${VERSION}-aarch64.run.sha256" && \
 sha256sum --check "pipanda-${VERSION}-aarch64.run.sha256" && \
 sudo bash "./pipanda-${VERSION}-aarch64.run"
 ```

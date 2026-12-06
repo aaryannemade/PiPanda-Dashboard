@@ -39,8 +39,8 @@ The manually triggered workflow:
 6. Generates release notes from commits since the previous version tag.
 7. Builds and stage-tests a self-extracting installer.
 8. Produces the installer, checksum and changelog as a workflow artifact.
-9. Creates or updates the matching `vVERSION` GitHub Release and marks it
-   **Latest** after all assets have been uploaded.
+9. Creates the matching `vVERSION` Forgejo Release as a draft, then publishes
+   it after all assets have been uploaded.
 
 Release files:
 
@@ -53,12 +53,13 @@ pipanda-latest-aarch64.run.sha256
 install.sh
 ```
 
-The generated changelog is a release artifact and GitHub Release description;
+The generated changelog is a release artifact and Forgejo Release description;
 the workflow does not create an automated commit on the source branch.
 The `latest` installer is byte-identical to the versioned one, with its own
-checksum file naming the alias. GitHub's Latest release designation supplies
-the stable download URL; there is no moving `latest` Git tag. Running the
-workflow again for an older version also promotes that release to Latest.
+checksum file naming the alias. Forgejo's latest published stable release supplies
+the stable download URL; there is no moving `latest` Git tag. Use a new version
+for each release; existing releases and tags are not overwritten. To retry after
+a partial upload, remove the incomplete draft release in Forgejo first.
 
 ## Install
 
@@ -67,7 +68,7 @@ the following for both initial installation and upgrades, without entering a
 version number:
 
 ```sh
-curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/aaryannemade/pipanda-dashboard/releases/latest/download/install.sh | bash
+curl -fsSL --proto '=https' --proto-redir '=https' https://git.hellish.dev/adg/pipanda-dashboard/releases/download/latest/install.sh | bash
 ```
 
 The bootstrap runs downloads as your normal user, checks the installer checksum,
@@ -87,8 +88,8 @@ with the piped command.
 Alternatively, download and verify the release manually:
 
 ```sh
-curl -fLO https://github.com/aaryannemade/pipanda-dashboard/releases/latest/download/pipanda-latest-aarch64.run && \
-curl -fLO https://github.com/aaryannemade/pipanda-dashboard/releases/latest/download/pipanda-latest-aarch64.run.sha256 && \
+curl -fLO https://git.hellish.dev/adg/pipanda-dashboard/releases/download/latest/pipanda-latest-aarch64.run && \
+curl -fLO https://git.hellish.dev/adg/pipanda-dashboard/releases/download/latest/pipanda-latest-aarch64.run.sha256 && \
 sha256sum --check pipanda-latest-aarch64.run.sha256 && \
 sudo bash ./pipanda-latest-aarch64.run
 ```

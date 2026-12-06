@@ -8,9 +8,6 @@ on:
         required: true
         type: string
 
-permissions:
-  contents: write
-
 concurrency:
   group: pi-release-${{ inputs.version }}
   cancel-in-progress: false
@@ -25,7 +22,7 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: https://data.forgejo.org/actions/checkout@v4
         with:
           fetch-depth: 0
 
@@ -45,20 +42,31 @@ jobs:
             echo "VERSION=$version"
             echo "RELEASE_TAG=v$version"
             echo "INSTALLER=pipanda-$version-aarch64.run"
-          } >>"$GITHUB_ENV"
+          } >>"$FORGEJO_ENV"
 
       - name: Set up Zig
-        uses: mlugg/setup-zig@v2
+        uses: https://github.com/mlugg/setup-zig@v2
         with:
           version: 0.16.0
+          # GitHub's cache service is not available on Forgejo.
+          use-cache: false
 
       - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+        uses: https://github.com/oven-sh/setup-bun@v2
         with:
           bun-version: 1.3.13
+          no-cache: true
 
       - name: Install frontend dependencies
         run: bun install --cwd frontend --frozen-lockfile
+
+      - name: Install runner dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            binutils-aarch64-linux-gnu curl jq shellcheck
 
       - name: Verify source
         shell: bash
@@ -87,8 +95,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends binutils-aarch64-linux-gnu
           if aarch64-linux-gnu-objdump -d zig-out/bin/pipanda | \
             awk '$3 ~ /^(aes|sha|pmull)/ { found=1 } END { exit !found }'; then
             echo "Release binary contains optional ARM crypto instructions unsupported by Pi Zero 2 W" >&2
@@ -161,7 +167,8 @@ jobs:
           rm -rf release/extracted release/staged release/go2rtc
 
       - name: Upload workflow artifact
-        uses: actions/upload-artifact@v4
+        # The upstream v4 artifact protocol is not compatible with Forgejo.
+        uses: https://data.forgejo.org/actions/upload-artifact@v3
         with:
           name: pipanda-${{ env.VERSION }}-aarch64
           path: |
@@ -173,28 +180,17 @@ jobs:
             release/pipanda-${{ env.VERSION }}-CHANGELOG.md
           if-no-files-found: error
 
-      - name: Publish GitHub Release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          notes="release/pipanda-$VERSION-CHANGELOG.md"
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release edit "$RELEASE_TAG" --notes-file "$notes" --title "PiPanda $VERSION"
-          else
-            gh release create "$RELEASE_TAG" \
-              --latest=false \
-              --target "$GITHUB_SHA" \
-              --title "PiPanda $VERSION" \
-              --notes-file "$notes"
-          fi
-          gh release upload "$RELEASE_TAG" --clobber \
-            "release/$INSTALLER" \
-            "release/$INSTALLER.sha256" \
-            release/pipanda-latest-aarch64.run \
-            release/pipanda-latest-aarch64.run.sha256 \
-            release/install.sh \
-            "$notes"
-          # Only promote after both download names and checksums are available.
-          gh release edit "$RELEASE_TAG" --latest
+      - name: Publish Forgejo Release
+        uses: https://data.forgejo.org/actions/forgejo-release@98265452477dafb3f0f27ba9c462c90b18cb44fd # v2.13.4
+        with:
+          direction: upload
+          url: ${{ forgejo.server_url }}
+          repo: ${{ forgejo.repository }}
+          token: ${{ forgejo.token }}
+          tag: ${{ env.RELEASE_TAG }}
+          sha: ${{ forgejo.sha }}
+          title: PiPanda ${{ env.VERSION }}
+          release-dir: release
+          release-notes-file: release/pipanda-${{ env.VERSION }}-CHANGELOG.md
+          # Keep existing releases/tags intact; publish only after uploading assets.
+          override: false

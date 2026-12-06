@@ -38,7 +38,7 @@ import nothing outside their own directory (`status.zig`, `log.zig`,
 outside module path". Only `src/main.zig` needs the `pipanda` module, so its
 tests require `zig build test`.
 
-`.github/workflows/pi-release.yml` reproduces `just check` inline; keep the two in
+`.forgejo/workflows/pi-release.yml` reproduces `just check` inline; keep the two in
 sync when adding a check.
 
 ## Zig 0.16 async std.Io — the biggest trap
@@ -98,7 +98,7 @@ Model-suggested pre-0.16 std APIs will not compile. Check an existing call site
   -Doptimize=ReleaseSafe`. `-Dcpu=baseline` is mandatory: the Pi Zero 2 W `SIGILL`s on
   optional `aes`/`sha`/`pmull` instructions, and CI has an `objdump` gate that fails
   the build if they appear.
-- Releases are **manual only**: GitHub Actions -> "Build Raspberry Pi installer" ->
+- Releases are **manual only**: Forgejo Actions -> "Build Raspberry Pi installer" ->
   semver input. There is no tag-push trigger. go2rtc is downloaded at a pinned
   version with a pinned SHA-256 in the workflow env.
 - Shell assets must pass `bash -n` **and** `shellcheck`; `just camera-check` also

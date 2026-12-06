@@ -9,7 +9,7 @@ main() (
     cat <<'EOF'
 Usage: bash install.sh [installer options]
 
-Install or update PiPanda from the latest GitHub Release.
+Install or update PiPanda from the latest Forgejo Release.
 Downloads and verifies the installer before requesting sudo.
 Requires 64-bit Raspberry Pi OS, curl, and sha256sum.
 
@@ -28,7 +28,7 @@ EOF
     command -v sudo >/dev/null || { echo "pipanda: sudo is required to install" >&2; exit 1; }
   fi
 
-  base="https://github.com/aaryannemade/pipanda-dashboard/releases/latest/download"
+  base="https://git.hellish.dev/adg/pipanda-dashboard/releases/download/latest"
   installer="pipanda-latest-aarch64.run"
   tmp="$(mktemp -d)"
   trap 'rm -rf -- "$tmp"' EXIT
