@@ -1,0 +1,53 @@
+# bash completion for pipanda                              -*- shell-script -*-
+# shellcheck shell=bash
+# Installed to /usr/share/bash-completion/completions/pipanda and loaded on
+# demand by the bash-completion package. Keep in sync with `usage` in
+# src/main.zig and the options in deploy/pi-os/bootstrap.sh.
+
+_pipanda() {
+  local cur prev words cword
+  _init_completion || return
+
+  local commands="login devices use watch light serve update help"
+
+  if ((cword == 1)); then
+    mapfile -t COMPREPLY < <(compgen -W "$commands --help" -- "$cur")
+    return
+  fi
+
+  local options=""
+  case "${words[1]}" in
+    login)
+      case "$prev" in
+        --region) mapfile -t COMPREPLY < <(compgen -W "china" -- "$cur"); return ;;
+      esac
+      options="--code --region --verbose"
+      ;;
+    devices | use) options="--verbose" ;;
+    watch) options="--lan --json --raw --verbose" ;;
+    light)
+      if ((cword == 2)); then
+        mapfile -t COMPREPLY < <(compgen -W "on off flashing" -- "$cur")
+        return
+      fi
+      options="--lan --verbose"
+      ;;
+    serve)
+      case "$prev" in
+        --bind | --port) return ;;
+      esac
+      options="--lan --bind --port --verbose"
+      ;;
+    update)
+      case "$prev" in
+        --root) _filedir -d; return ;;
+      esac
+      options="--check --force --no-start --no-packages --root --help"
+      ;;
+    *) return ;;
+  esac
+
+  mapfile -t COMPREPLY < <(compgen -W "$options" -- "$cur")
+}
+
+complete -F _pipanda pipanda

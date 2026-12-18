@@ -40,6 +40,7 @@ for file in \
   camera.env \
   nginx-pipanda.conf \
   pipanda.env \
+  pipanda.bash-completion \
   pipanda-camera-source \
   pipanda-camera-test \
   pipanda-signing-refresh \

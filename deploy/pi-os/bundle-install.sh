@@ -71,7 +71,7 @@ if (( INSTALL_PACKAGES )); then
     camera_package="rpicam-apps-lite"
   fi
   apt-get install --yes --no-install-recommends \
-    "$camera_package" ca-certificates curl nginx nodejs
+    "$camera_package" bash-completion ca-certificates curl nginx nodejs
 fi
 
 install -D -m 0755 "$PAYLOAD/bin/pipanda" "$ROOT/usr/local/bin/pipanda"
@@ -86,6 +86,8 @@ install -D -m 0755 "$PAYLOAD/deploy/pipanda-signing-refresh" \
   "$ROOT/usr/local/bin/pipanda-signing-refresh"
 install -D -m 0755 "$PAYLOAD/deploy/bootstrap.sh" \
   "$ROOT/usr/local/bin/pipanda-update"
+install -D -m 0644 "$PAYLOAD/deploy/pipanda.bash-completion" \
+  "$ROOT/usr/share/bash-completion/completions/pipanda"
 install -D -m 0644 "$PAYLOAD/deploy/signing-setup.mjs" \
   "$ROOT/usr/local/share/pipanda/signing-setup.mjs"
 

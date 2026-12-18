@@ -176,8 +176,16 @@ Once installed (0.1.5 or later), update from the Pi itself with:
 pipanda update
 ```
 
-This runs the same bootstrap, installed as `/usr/local/bin/pipanda-update`;
-installer options such as `--no-start` are passed through.
+This runs the same bootstrap, installed as `/usr/local/bin/pipanda-update`. It
+compares the installed version (`/usr/local/share/pipanda/VERSION`) with the
+latest Forgejo release and exits without downloading when nothing newer exists.
+`pipanda update --check` only reports both versions; `--force` reinstalls the
+current release. Installer options such as `--no-start` are passed through. If the
+release API cannot be reached, the update stops rather than reinstalling blindly.
+
+The installer also adds bash completion for `pipanda` (commands, options, and
+`light on|off|flashing`). It is loaded by the `bash-completion` package in new
+login shells.
 
 Piping a script into Bash executes code from this repository; the checksum
 checks the downloaded installer, not the bootstrap itself. To review first:

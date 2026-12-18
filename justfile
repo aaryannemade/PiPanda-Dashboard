@@ -83,8 +83,8 @@ light state:
 
 # Validate the Raspberry Pi OS camera deployment scripts and configuration.
 camera-check:
-    bash -n deploy/pi-os/*.sh deploy/pi-os/pipanda-camera-source deploy/pi-os/pipanda-camera-test deploy/pi-os/pipanda-signing-refresh deploy/pi-os/tests/*.sh
-    shellcheck deploy/pi-os/*.sh deploy/pi-os/pipanda-camera-source deploy/pi-os/pipanda-camera-test deploy/pi-os/pipanda-signing-refresh deploy/pi-os/tests/*.sh
+    bash -n deploy/pi-os/*.sh deploy/pi-os/pipanda-camera-source deploy/pi-os/pipanda-camera-test deploy/pi-os/pipanda-signing-refresh deploy/pi-os/pipanda.bash-completion deploy/pi-os/tests/*.sh
+    shellcheck deploy/pi-os/*.sh deploy/pi-os/pipanda-camera-source deploy/pi-os/pipanda-camera-test deploy/pi-os/pipanda-signing-refresh deploy/pi-os/pipanda.bash-completion deploy/pi-os/tests/*.sh
     yq eval deploy/pi-os/go2rtc.yaml >/dev/null
     yq eval deploy/pi-os/go2rtc-dashboard.yaml >/dev/null
     bash deploy/pi-os/tests/run.sh

@@ -21,6 +21,12 @@ while (($#)); do
     *) shift ;;
   esac
 done
+if [[ "$url" == https://git.hellish.dev/api/v1/repos/adg/pipanda-dashboard/releases/latest ]]; then
+  echo latest-api >>"$PIPANDA_TEST_BOOTSTRAP_LOG"
+  [[ -z "${PIPANDA_TEST_API_FAIL:-}" ]] || exit 22
+  printf '{"id":4,"tag_name":"v%s","draft":false}\n' "$PIPANDA_TEST_LATEST"
+  exit 0
+fi
 [[ "$url" == https://git.hellish.dev/adg/pipanda-dashboard/releases/download/latest/* ]]
 file="${url##*/}"
 printf '%s\n' "$file" >>"$PIPANDA_TEST_BOOTSTRAP_LOG"
@@ -40,6 +46,7 @@ EOF
 chmod +x "$tmp/bin/curl" "$tmp/bin/sudo"
 export PATH="$tmp/bin:$PATH" TMPDIR="$tmp/downloads"
 export PIPANDA_TEST_ASSETS="$tmp/assets" PIPANDA_TEST_BOOTSTRAP_LOG="$tmp/log"
+export PIPANDA_TEST_LATEST=0.0.10
 
 # Help is local: no downloads or sudo.
 bash "$MODULE_DIR/bootstrap.sh" --help >"$tmp/help"
@@ -50,6 +57,51 @@ bash -s -- --root "$tmp/staged install" <"$MODULE_DIR/bootstrap.sh" >"$tmp/outpu
 test -x "$tmp/staged install/usr/local/bin/pipanda"
 test "$(grep -c '^pipanda-latest-aarch64.run' "$tmp/log")" = 2
 test -z "$(find "$tmp/downloads" -mindepth 1 -print -quit)"
+# A fresh install has nothing to compare against, so it skips the version lookup.
+if grep -Fx latest-api "$tmp/log"; then echo "fresh install queried the release API" >&2; exit 1; fi
+
+# Version gating against an existing install under --root.
+installed_root="$tmp/installed"
+mkdir -p "$installed_root/usr/local/share/pipanda"
+set_installed() { printf '%s\n' "$1" >"$installed_root/usr/local/share/pipanda/VERSION"; }
+downloaded() { grep -q '^pipanda-latest-aarch64.run$' "$tmp/log"; }
+
+# Equal and newer-than-latest installs are left alone (sort -V, so 0.0.10 > 0.0.9).
+for version in 0.0.10 0.0.11; do
+  set_installed "$version"
+  : >"$tmp/log"
+  bash "$MODULE_DIR/bootstrap.sh" --root "$installed_root" >"$tmp/output"
+  grep -q 'already up to date' "$tmp/output"
+  if downloaded || grep -Fx sudo "$tmp/log"; then echo "bootstrap reinstalled $version" >&2; exit 1; fi
+done
+
+# --check reports without downloading, both when current and when outdated.
+: >"$tmp/log"
+bash "$MODULE_DIR/bootstrap.sh" --check --root "$installed_root" >"$tmp/output"
+grep -q 'Latest:    0.0.10' "$tmp/output"
+set_installed 0.0.9
+bash "$MODULE_DIR/bootstrap.sh" --check --root "$installed_root" >"$tmp/output"
+grep -q 'An update is available' "$tmp/output"
+if downloaded; then echo "--check downloaded the installer" >&2; exit 1; fi
+
+# An older install updates; --force reinstalls the same version.
+: >"$tmp/log"
+bash "$MODULE_DIR/bootstrap.sh" --root "$installed_root" >"$tmp/output"
+grep -q 'Updating PiPanda 0.0.9 -> 0.0.10' "$tmp/output"
+downloaded
+set_installed 0.0.10
+: >"$tmp/log"
+bash "$MODULE_DIR/bootstrap.sh" --force --root "$installed_root" >"$tmp/output"
+downloaded
+if grep -Fx latest-api "$tmp/log"; then echo "--force queried the release API" >&2; exit 1; fi
+
+# An unreachable release API fails shut instead of reinstalling blindly.
+: >"$tmp/log"
+if PIPANDA_TEST_API_FAIL=1 bash "$MODULE_DIR/bootstrap.sh" --root "$installed_root" >"$tmp/output" 2>&1; then
+  echo "bootstrap ignored a failed version lookup" >&2; exit 1
+fi
+grep -q 'use --force' "$tmp/output"
+if downloaded; then echo "bootstrap downloaded after a failed version lookup" >&2; exit 1; fi
 
 for file in pipanda-latest-aarch64.run pipanda-latest-aarch64.run.sha256; do
   : >"$tmp/log"

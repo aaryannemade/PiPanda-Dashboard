@@ -77,8 +77,8 @@ jobs:
           zig build test --summary all
           bun run --cwd frontend check
           bun tools/signing-setup.mjs --self-test
-          bash -n deploy/pi-os/*.sh deploy/pi-os/pipanda-camera-source deploy/pi-os/pipanda-camera-test deploy/pi-os/pipanda-signing-refresh deploy/pi-os/tests/*.sh
-          shellcheck deploy/pi-os/*.sh deploy/pi-os/pipanda-camera-source deploy/pi-os/pipanda-camera-test deploy/pi-os/pipanda-signing-refresh deploy/pi-os/tests/*.sh
+          bash -n deploy/pi-os/*.sh deploy/pi-os/pipanda-camera-source deploy/pi-os/pipanda-camera-test deploy/pi-os/pipanda-signing-refresh deploy/pi-os/pipanda.bash-completion deploy/pi-os/tests/*.sh
+          shellcheck deploy/pi-os/*.sh deploy/pi-os/pipanda-camera-source deploy/pi-os/pipanda-camera-test deploy/pi-os/pipanda-signing-refresh deploy/pi-os/pipanda.bash-completion deploy/pi-os/tests/*.sh
           bash deploy/pi-os/tests/run.sh
 
       - name: Build frontend

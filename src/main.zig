@@ -24,7 +24,8 @@ const usage =
     \\  watch            stream live printer status
     \\  light <on|off>   set the chamber light
     \\  serve            run the dashboard HTTP API
-    \\  update           download, verify and install the latest Pi release
+    \\  update           install the latest Pi release if it is newer
+    \\                   (--check to only compare, --force to reinstall)
     \\
     \\options:
     \\  --code           log in with an emailed code instead of a password

@@ -19,6 +19,7 @@ rm -f \
   /usr/local/bin/pipanda-camera-test \
   /usr/local/bin/pipanda-signing-refresh \
   /usr/local/bin/pipanda-update \
+  /usr/share/bash-completion/completions/pipanda \
   /usr/local/libexec/pipanda-camera-source
 
 rm -rf /usr/local/share/pipanda
