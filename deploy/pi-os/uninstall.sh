@@ -18,6 +18,7 @@ rm -f \
   /usr/local/bin/go2rtc \
   /usr/local/bin/pipanda-camera-test \
   /usr/local/bin/pipanda-signing-refresh \
+  /usr/local/bin/pipanda-update \
   /usr/local/libexec/pipanda-camera-source
 
 rm -rf /usr/local/share/pipanda

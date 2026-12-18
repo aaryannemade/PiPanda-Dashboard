@@ -24,6 +24,7 @@ const usage =
     \\  watch            stream live printer status
     \\  light <on|off>   set the chamber light
     \\  serve            run the dashboard HTTP API
+    \\  update           download, verify and install the latest Pi release
     \\
     \\options:
     \\  --code           log in with an emailed code instead of a password
@@ -59,6 +60,12 @@ pub fn main(init: std.process.Init) !void {
         try out.flush();
         // A usage message is not a crash; do not dump a stack trace for it.
         std.process.exit(if (args.len < 2) 2 else 0);
+    }
+
+    // Handled before option parsing so installer flags pass through untouched.
+    if (std.mem.eql(u8, args[1], "update")) {
+        try out.flush();
+        return cmdUpdate(arena, io, args[2..]);
     }
 
     const store: pipanda.credentials.Store = .{
@@ -225,6 +232,26 @@ const Options = struct {
     printer_model: []const u8 = "P1S",
     camera_url: []const u8 = "",
 };
+
+/// Installed by the Pi installer next to the binary. It downloads the latest
+/// release as the invoking user, verifies its checksum and only then asks for
+/// sudo, so the update logic stays in one audited shell script.
+const update_script = "/usr/local/bin/pipanda-update";
+
+fn cmdUpdate(arena: Allocator, io: Io, forwarded: []const []const u8) !void {
+    const argv = try arena.alloc([]const u8, forwarded.len + 1);
+    argv[0] = update_script;
+    @memcpy(argv[1..], forwarded);
+    const err = std.process.replace(io, .{ .argv = argv });
+    switch (err) {
+        error.FileNotFound => std.log.err(
+            "{s} is missing; reinstall from the latest release to enable updates",
+            .{update_script},
+        ),
+        else => std.log.err("could not run {s}: {t}", .{ update_script, err }),
+    }
+    std.process.exit(1);
+}
 
 fn cmdLogin(
     gpa: Allocator,

@@ -113,6 +113,8 @@ bash "$tmp/extracted/install.sh" --root "$tmp/staged"
 test -x "$tmp/staged/usr/local/bin/pipanda"
 test -x "$tmp/staged/usr/local/bin/go2rtc"
 test -x "$tmp/staged/usr/local/bin/pipanda-signing-refresh"
+cmp "$MODULE_DIR/bootstrap.sh" "$tmp/staged/usr/local/bin/pipanda-update"
+test -x "$tmp/staged/usr/local/bin/pipanda-update"
 test -f "$tmp/staged/usr/local/share/pipanda/signing-setup.mjs"
 bash "$MODULE_DIR/pipanda-signing-refresh" --help >/dev/null
 test -f "$tmp/staged/usr/local/share/pipanda/frontend/index.html"

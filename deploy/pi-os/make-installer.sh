@@ -36,6 +36,7 @@ cp -a "$FRONTEND_DIR/." "$stage/payload/frontend/"
 printf '%s\n' "$VERSION" >"$stage/payload/VERSION"
 
 for file in \
+  bootstrap.sh \
   camera.env \
   nginx-pipanda.conf \
   pipanda.env \

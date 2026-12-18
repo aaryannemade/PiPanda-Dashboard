@@ -170,6 +170,15 @@ It cleans up afterward and preserves the usual configuration/credential upgrade
 behavior. Do not pipe into `sudo bash`: only the verified installer needs root.
 Requires `curl`, Bash and `sha256sum` (available on Raspberry Pi OS Lite).
 
+Once installed (0.1.5 or later), update from the Pi itself with:
+
+```sh
+pipanda update
+```
+
+This runs the same bootstrap, installed as `/usr/local/bin/pipanda-update`;
+installer options such as `--no-start` are passed through.
+
 Piping a script into Bash executes code from this repository; the checksum
 checks the downloaded installer, not the bootstrap itself. To review first:
 

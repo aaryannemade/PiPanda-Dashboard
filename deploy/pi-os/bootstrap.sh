@@ -7,7 +7,8 @@ main() (
 
   if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
     cat <<'EOF'
-Usage: bash install.sh [installer options]
+Usage: pipanda update [installer options]
+       bash install.sh [installer options]
 
 Install or update PiPanda from the latest Forgejo Release.
 Downloads and verifies the installer before requesting sudo.

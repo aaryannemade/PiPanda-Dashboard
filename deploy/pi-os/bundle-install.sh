@@ -84,6 +84,8 @@ install -D -m 0755 "$PAYLOAD/deploy/uninstall.sh" \
   "$ROOT/usr/local/bin/pipanda-uninstall"
 install -D -m 0755 "$PAYLOAD/deploy/pipanda-signing-refresh" \
   "$ROOT/usr/local/bin/pipanda-signing-refresh"
+install -D -m 0755 "$PAYLOAD/deploy/bootstrap.sh" \
+  "$ROOT/usr/local/bin/pipanda-update"
 install -D -m 0644 "$PAYLOAD/deploy/signing-setup.mjs" \
   "$ROOT/usr/local/share/pipanda/signing-setup.mjs"
 
@@ -156,6 +158,7 @@ Configuration: /etc/pipanda/pipanda.env
 Backend logs:  journalctl -u pipanda.service -f
 Camera logs:   journalctl -u pipanda-camera.service -f
 Hardware test: sudo pipanda-camera-test
+Update:        pipanda update
 Signing keys:  sudo pipanda-signing-refresh --restart
 Uninstall:     sudo pipanda-uninstall
 

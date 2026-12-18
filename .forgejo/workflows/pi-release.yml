@@ -161,6 +161,7 @@ jobs:
           release/pipanda-latest-aarch64.run --extract release/extracted
           bash release/extracted/install.sh --root "$(pwd)/release/staged"
           test -x release/staged/usr/local/bin/pipanda
+          test -x release/staged/usr/local/bin/pipanda-update
           test -f release/staged/usr/local/share/pipanda/frontend/index.html
           test -f release/staged/etc/systemd/system/pipanda.service
           test -L release/staged/etc/nginx/sites-enabled/pipanda
