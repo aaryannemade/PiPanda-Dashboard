@@ -59,20 +59,26 @@ const Endpoint = enum {
 
 /// Bambu fronts the API with Cloudflare and rejects clients that do not look
 /// like the official network agent. These are the headers Orca Slicer sends.
+///
+/// Cloudflare 403s `bambu_network_agent/01.09.05.01` paired with
+/// `X-BBL-Client-Name: OrcaSlicer` on the authenticated endpoints (preference,
+/// bind) while still letting the login endpoint through, so a stale agent
+/// version shows up as a block *after* the login code is accepted.
+const agent_version = "02.03.00.62";
 const agent_headers = [_]std.http.Header{
     .{ .name = "X-BBL-Client-Name", .value = "OrcaSlicer" },
     .{ .name = "X-BBL-Client-Type", .value = "slicer" },
-    .{ .name = "X-BBL-Client-Version", .value = "01.09.05.51" },
+    .{ .name = "X-BBL-Client-Version", .value = agent_version },
     .{ .name = "X-BBL-Language", .value = "en-US" },
     .{ .name = "X-BBL-OS-Type", .value = "linux" },
     .{ .name = "X-BBL-OS-Version", .value = "6.2.0" },
-    .{ .name = "X-BBL-Agent-Version", .value = "01.09.05.01" },
+    .{ .name = "X-BBL-Agent-Version", .value = agent_version },
     .{ .name = "X-BBL-Executable-info", .value = "{}" },
     .{ .name = "X-BBL-Agent-OS-Type", .value = "linux" },
     .{ .name = "Accept", .value = "application/json" },
 };
 
-const user_agent = "bambu_network_agent/01.09.05.01";
+const user_agent = "bambu_network_agent/" ++ agent_version;
 
 pub const Error = error{
     /// Cloudflare returned a challenge or block page. There is no way around
@@ -246,8 +252,8 @@ pub const Client = struct {
     pub const LoginResult = union(enum) {
         /// Password login succeeded outright.
         token: []const u8,
-        /// The account logs in with an emailed or texted code. The code has
-        /// *not* been sent yet; call `requestLoginCode`.
+        /// The account logs in with an emailed or texted code. The cloud has
+        /// already sent it; calling `requestLoginCode` here would send a second.
         code_required,
         /// The account has an authenticator app. Prompt for the 6-digit code
         /// and pass it plus this key to `loginWithTfaCode`.

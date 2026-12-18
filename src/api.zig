@@ -1026,9 +1026,8 @@ fn authLogin(request: *std.http.Server.Request, context: *Context) !void {
                 return respondFinishLoginError(request, err);
             return respondJson(request, "{\"result\":\"authenticated\"}", .ok);
         },
+        // The password login has already emailed the code.
         .code_required => {
-            client.requestLoginCode(arena, body.account) catch |err|
-                return respondCloudError(request, err);
             try setPending(context, .{
                 .kind = .verify_code,
                 .account = try context.gpa.dupe(u8, body.account),

@@ -264,7 +264,8 @@ fn cmdLogin(
 
     const access_token = switch (try client.login(arena, account, password)) {
         .token => |token| token,
-        .code_required => try loginByCode(&client, arena, out, in, account),
+        // The password login has already emailed the code.
+        .code_required => try promptForCode(&client, arena, out, in, account),
         .tfa_required => |tfa_key| blk: {
             try out.writeAll("This account uses an authenticator app.\n");
             try out.flush();
@@ -285,6 +286,18 @@ fn loginByCode(
     account: []const u8,
 ) ![]const u8 {
     try client.requestLoginCode(arena, account);
+    return promptForCode(client, arena, out, in, account);
+}
+
+/// Prompts for a login code the cloud has already sent and exchanges it for a
+/// token.
+fn promptForCode(
+    client: *pipanda.cloud.Client,
+    arena: Allocator,
+    out: *Io.Writer,
+    in: *Io.Reader,
+    account: []const u8,
+) ![]const u8 {
     try out.writeAll("A verification code has been sent to your account.\n");
     try out.flush();
 
