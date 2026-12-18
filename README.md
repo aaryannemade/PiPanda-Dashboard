@@ -169,7 +169,6 @@ installer's SHA-256 checksum, then requests sudo to run the existing installer.
 It cleans up afterward and preserves the usual configuration/credential upgrade
 behavior. Do not pipe into `sudo bash`: only the verified installer needs root.
 Requires `curl`, Bash and `sha256sum` (available on Raspberry Pi OS Lite).
-The command becomes available after the next release from the updated workflow.
 
 Piping a script into Bash executes code from this repository; the checksum
 checks the downloaded installer, not the bootstrap itself. To review first:
@@ -192,8 +191,7 @@ sha256sum --check pipanda-latest-aarch64.run.sha256 && \
 sudo bash ./pipanda-latest-aarch64.run
 ```
 
-These URLs become available with the first release built by the updated
-workflow. A checksum failure stops installation; if a release was published
+A checksum failure stops installation; if a release was published
 between the two downloads, rerun the whole command to fetch a matching pair.
 To pin an older release, versioned downloads are still available:
 
@@ -339,7 +337,11 @@ weeks.
   `User-Agent` and `X-BBL-*` headers. This works today, but it is a header
   allowlist and Bambu can tighten it at any time. There is no way to solve a JS
   challenge from a plain HTTP client; if that starts happening, `BlockedByCloudflare`
-  is reported and LAN mode is the fallback.
+  is reported and LAN mode is the fallback. The allowlist is checked per endpoint:
+  an out-of-date agent version has been seen to pass the login endpoint and then
+  get a 403 from the preference/bind endpoints, so a block right after the
+  verification code is accepted usually means `agent_version` in `cloud.zig`
+  needs bumping. `login --verbose` shows which endpoint was refused.
 - **`pushall` is expensive on a P1.** Bambu's own guidance is not to request the
   full status more than once every five minutes: the MCU is slow enough that
   serialising the whole document visibly stutters a print. pipanda sends it once

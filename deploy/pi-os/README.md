@@ -114,6 +114,11 @@ Open `http://<pi-address>/` or `http://<hostname>.local/`, select **Settings**,
 and sign in to Bambu Lab. The backend starts without credentials, so no CLI
 login is required before the dashboard opens.
 
+Sign in through Settings rather than running `pipanda login` over SSH. The
+service runs as a systemd `DynamicUser` with its token in `/var/lib/pipanda`; a
+CLI login as your own user saves to `~/.local/state/pipanda`, which the service
+never reads.
+
 ## Provision or refresh command-signing keys
 
 On every `pipanda.service` start (including reboots and service restarts), the Pi

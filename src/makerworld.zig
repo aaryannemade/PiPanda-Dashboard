@@ -140,7 +140,7 @@ pub const Client = struct {
             .headers = .{
                 // MakerWorld does not care what this says, but an honest one
                 // makes the traffic identifiable in their logs.
-                .user_agent = .{ .override = "pipanda/0.1 (+https://github.com/anomalyco/pipanda)" },
+                .user_agent = .{ .override = "pipanda/0.1 (+https://git.hellish.dev/adg/pipanda-dashboard)" },
                 // Keep zstd off the table so a fixed flate-sized decompression
                 // buffer is enough.
                 .accept_encoding = .{ .override = "gzip, deflate" },

@@ -1,6 +1,6 @@
 [Unit]
 Description=PiPanda dashboard backend
-Documentation=https://github.com/aaryannemade/pipanda-dashboard
+Documentation=https://git.hellish.dev/adg/pipanda-dashboard
 Wants=network-online.target
 After=network-online.target
 
