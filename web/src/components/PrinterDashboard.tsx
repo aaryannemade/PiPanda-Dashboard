@@ -1,4 +1,4 @@
-import { Show, createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import { Show, createMemo, createSignal, onSettled } from "solid-js";
 import { controlPrint, errorText, fetchDashboard, followPrinter, setChamberLight, setPrintSpeed } from "../api";
 import { EMPTY_DASHBOARD } from "../lib/dashboard";
 import { pb } from "../pocketbase";
@@ -103,7 +103,7 @@ export function PrinterDashboard(props: PrinterDashboardProps) {
     }
   };
 
-  onMount(() => {
+  onSettled(() => {
     void refresh();
     const following = followPrinter(id, apply);
     following.catch((error) => { if (!disposed) setConnectionError(errorText(error)); });
@@ -117,7 +117,7 @@ export function PrinterDashboard(props: PrinterDashboardProps) {
     };
     const onVisible = () => { if (document.visibilityState === "visible") void refresh(); };
     document.addEventListener("visibilitychange", onVisible);
-    onCleanup(() => {
+    return () => {
       disposed = true;
       pb.realtime.onDisconnect = undefined;
       document.removeEventListener("visibilitychange", onVisible);
@@ -126,7 +126,7 @@ export function PrinterDashboard(props: PrinterDashboardProps) {
       window.clearTimeout(printTimer);
       window.clearTimeout(lightTimer);
       lightRequest?.abort();
-    });
+    };
   });
 
   const sendPrintCommand = async (command: PrintCommand) => {
@@ -177,6 +177,7 @@ export function PrinterDashboard(props: PrinterDashboardProps) {
     <>
       <main class="dashboard">
         <PrinterHeader
+          id={id}
           printer={data().printer}
           name={props.printers.find((printer) => printer.id === id)?.name ?? data().printer.name}
           online={isOnline()}

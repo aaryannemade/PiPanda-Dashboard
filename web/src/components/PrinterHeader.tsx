@@ -2,6 +2,7 @@ import { For, Show } from "solid-js";
 import type { Dashboard, Printer } from "../types";
 
 interface PrinterHeaderProps {
+  id: string;
   printer: Dashboard["printer"];
   name: string;
   online: boolean;
@@ -20,15 +21,15 @@ export function PrinterHeader(props: PrinterHeaderProps) {
             <span class="model-pill">{props.printer.model}</span>
           </Show>
         </div>
-        <div class="online-row" classList={{ offline: !props.online }}>
+        <div class={["online-row", { offline: !props.online }]}>
           <span class="online-dot" />
           <span>{props.online ? "Online" : props.connecting ? "Connecting" : "Offline"}</span>
         </div>
       </div>
       <Show when={props.printers.length > 1}>
-        <select class="printer-select" aria-label="Printer" onChange={(event) => props.onSelect(event.currentTarget.value)}>
-          <For each={props.printers}>
-            {(printer) => <option value={printer.id} selected={printer.id === props.printer.id}>{printer.name}</option>}
+        <select class="printer-select" aria-label="Printer" value={props.id} onChange={(event) => props.onSelect(event.currentTarget.value)}>
+          <For each={props.printers} keyed={(printer) => printer.id}>
+            {(printer) => <option value={printer().id}>{printer().name}</option>}
           </For>
         </select>
       </Show>

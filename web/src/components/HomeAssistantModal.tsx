@@ -1,5 +1,5 @@
-import { For, Match, Show, Switch, createEffect, createMemo, createResource, createSignal, onCleanup, onMount } from "solid-js";
-import { Portal } from "solid-js/web";
+import { Errored, For, Loading, Match, Show, Switch, action, createMemo, createOptimistic, createSignal, onSettled, refresh } from "solid-js";
+import { Portal } from "@solidjs/web";
 import { errorText, controlHomeAssistantEntity, fetchHomeAssistantEntities } from "../api";
 import type { HomeAssistantEntityState, HomeAssistantGroup } from "../types";
 import { Icon } from "./Icon";
@@ -34,13 +34,13 @@ interface ControllableEntityProps {
 function ControllableEntity(props: ControllableEntityProps) {
   const currentPercentage = () =>
     props.group === "light" ? (props.entity.brightness_percent ?? 100) : (props.entity.percentage ?? 100);
-  const [level, setLevel] = createSignal(currentPercentage());
-  createEffect(() => setLevel(currentPercentage()));
+  // Follows the slider until the next state from Home Assistant.
+  const [level, setLevel] = createSignal(currentPercentage);
   const supportsPercentage = () =>
     props.group === "light" ? props.entity.supports_brightness : props.entity.supports_percentage;
 
   return (
-    <article class="ha-entity-row" classList={{ unavailable: !props.entity.available }}>
+    <article class={["ha-entity-row", { unavailable: !props.entity.available }]}>
       <div class="ha-entity-main">
         <div class="ha-entity-icon">
           <Icon name={props.group === "light" ? "light" : "fan"} size={21} />
@@ -50,11 +50,10 @@ function ControllableEntity(props: ControllableEntityProps) {
           <span>{props.entity.entity_id}</span>
         </div>
         <button
-          class="switch"
-          classList={{ enabled: Boolean(props.entity.on), pending: props.busy }}
+          class={["switch", { enabled: Boolean(props.entity.on), pending: props.busy }]}
           type="button"
           role="switch"
-          aria-checked={Boolean(props.entity.on)}
+          aria-checked={props.entity.on ? "true" : "false"}
           aria-label={props.entity.name}
           disabled={!props.entity.available || props.busy}
           onClick={() => props.onCommand({ on: !props.entity.on })}
@@ -82,15 +81,17 @@ function ControllableEntity(props: ControllableEntityProps) {
 }
 
 export function HomeAssistantModal(props: HomeAssistantModalProps) {
-  const [states, { refetch }] = createResource(() => fetchHomeAssistantEntities());
+  const states = createMemo(() => fetchHomeAssistantEntities());
+  // Solid shows a plain signal set along with a refresh only once that is done.
+  const [refreshing, setRefreshing] = createOptimistic(false);
   const [busyEntity, setBusyEntity] = createSignal<string>();
   const [commandError, setCommandError] = createSignal<string>();
   let closeButton: HTMLButtonElement | undefined;
 
-  const entities = createMemo(() => (states.error ? [] : states() ?? []).filter((entity) => entity.group === props.group));
+  const entities = createMemo(() => states().filter((entity) => entity.group === props.group));
   const copy = () => GROUP_COPY[props.group];
 
-  onMount(() => {
+  onSettled(() => {
     const previousOverflow = document.body.style.overflow;
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
     const app = document.querySelector<HTMLElement>(".app-shell");
@@ -120,13 +121,20 @@ export function HomeAssistantModal(props: HomeAssistantModalProps) {
       }
     };
     window.addEventListener("keydown", onKeyDown);
-    onCleanup(() => {
+    return () => {
       document.body.style.overflow = previousOverflow;
       if (app) app.inert = wasInert;
       window.removeEventListener("keydown", onKeyDown);
       previousFocus?.focus();
-    });
+    };
   });
+
+  const refreshStates = action(function* () {
+    setRefreshing(true);
+    yield refresh(states);
+  });
+  // The list shows its own errors.
+  const reload = () => refreshStates().catch(() => undefined);
 
   const command = async (entity: HomeAssistantEntityState, values: { on?: boolean; percentage?: number }) => {
     if (props.group === "temperature" || busyEntity()) return;
@@ -138,7 +146,7 @@ export function HomeAssistantModal(props: HomeAssistantModalProps) {
         entity_id: entity.entity_id,
         ...values,
       });
-      await refetch();
+      await reload();
     } catch (error) {
       setCommandError(errorText(error));
     } finally {
@@ -166,56 +174,56 @@ export function HomeAssistantModal(props: HomeAssistantModalProps) {
           </Show>
 
           <div class="ha-entity-list">
-            <Switch>
-              <Match when={states.loading}>
-                <div class="ha-modal-state">Loading Home Assistant entities...</div>
-              </Match>
-              <Match when={states.error}>
-                <div class="ha-modal-state error">
-                  <p>{errorText(states.error)}</p>
-                  <button type="button" class="settings-button ghost" onClick={() => void refetch()}>Retry</button>
-                </div>
-              </Match>
-              <Match when={entities().length === 0}>
-                <div class="ha-modal-state">
-                  No {props.group === "temperature" ? "temperature" : props.group} entities are set up. An admin can add them in PocketBase.
-                </div>
-              </Match>
-              <Match when={props.group === "temperature"}>
-                <For each={entities()}>
-                  {(entity) => (
-                    <article class="ha-entity-row temperature" classList={{ unavailable: !entity.available }}>
-                      <div class="ha-entity-main">
-                        <div class="ha-entity-icon"><Icon name="thermometer" size={21} /></div>
-                        <div class="ha-entity-copy">
-                          <strong>{entity.name}</strong>
-                          <span>{entity.entity_id}</span>
-                        </div>
-                        <output class="ha-temperature-reading">{displayReading(entity)}</output>
-                      </div>
-                    </article>
-                  )}
-                </For>
-              </Match>
-              <Match when={true}>
-                <For each={entities()}>
-                  {(entity) => (
-                    <ControllableEntity
-                      entity={entity}
-                      group={props.group as "light" | "fan"}
-                      busy={busyEntity() === entity.entity_id}
-                      onCommand={(values) => void command(entity, values)}
-                    />
-                  )}
-                </For>
-              </Match>
-            </Switch>
+            <Errored fallback={(error) => (
+              <div class="ha-modal-state error">
+                <p>{errorText(error())}</p>
+                <button type="button" class="settings-button ghost" onClick={() => void reload()}>Retry</button>
+              </div>
+            )}>
+              <Loading fallback={<div class="ha-modal-state">Loading Home Assistant entities...</div>}>
+                <Switch>
+                  <Match when={entities().length === 0}>
+                    <div class="ha-modal-state">
+                      No {props.group} entities are set up. An admin can add them in PocketBase.
+                    </div>
+                  </Match>
+                  <Match when={props.group === "temperature"}>
+                    <For each={entities()} keyed={(entity) => entity.entity_id}>
+                      {(entity) => (
+                        <article class={["ha-entity-row temperature", { unavailable: !entity().available }]}>
+                          <div class="ha-entity-main">
+                            <div class="ha-entity-icon"><Icon name="thermometer" size={21} /></div>
+                            <div class="ha-entity-copy">
+                              <strong>{entity().name}</strong>
+                              <span>{entity().entity_id}</span>
+                            </div>
+                            <output class="ha-temperature-reading">{displayReading(entity())}</output>
+                          </div>
+                        </article>
+                      )}
+                    </For>
+                  </Match>
+                  <Match when={true}>
+                    <For each={entities()} keyed={(entity) => entity.entity_id}>
+                      {(entity) => (
+                        <ControllableEntity
+                          entity={entity()}
+                          group={props.group as "light" | "fan"}
+                          busy={busyEntity() === entity().entity_id}
+                          onCommand={(values) => void command(entity(), values)}
+                        />
+                      )}
+                    </For>
+                  </Match>
+                </Switch>
+              </Loading>
+            </Errored>
           </div>
 
           <footer class="ha-modal-foot">
             <span>State updates when this panel opens and after each command.</span>
-            <button type="button" class="settings-button ghost" disabled={states.loading} onClick={() => void refetch()}>
-              Refresh
+            <button type="button" class="settings-button ghost" disabled={refreshing()} onClick={() => void reload()}>
+              {refreshing() ? "Refreshing…" : "Refresh"}
             </button>
           </footer>
         </section>

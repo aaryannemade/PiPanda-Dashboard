@@ -73,7 +73,7 @@ export function CameraCard(props: CameraCardProps) {
             />
           )}
         </Show>
-        <div class="live-chip" classList={{ inactive: !props.live }}>
+        <div class={["live-chip", { inactive: !props.live }]}>
           <span /> {props.live ? "LIVE" : "OFFLINE"}
         </div>
       </div>

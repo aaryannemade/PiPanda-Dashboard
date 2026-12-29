@@ -1,4 +1,4 @@
-import { For, Match, Show, Switch, createResource, createSignal } from "solid-js";
+import { Errored, For, Loading, Show, createMemo, createSignal, refresh } from "solid-js";
 import { addPrinter, bambuLogin, bambuVerify, errorText, fetchBambuAccounts, fetchBambuDevices, renewSigning } from "../api";
 import { createAction } from "../lib/action";
 import { bambuAccounts } from "../pocketbase";
@@ -98,7 +98,9 @@ function LoginForm(props: { onDone: () => void; onCancel?: () => void }) {
 function Account(props: { account: BambuAccount; onChanged: () => void; onSignIn: () => void }) {
   const action = createAction();
   const [confirming, setConfirming] = createSignal(false);
-  const [devices, { refetch }] = createResource(() => fetchBambuDevices(props.account.id));
+  // A reloaded account is a new object; only another ID needs other devices.
+  const id = createMemo(() => props.account.id);
+  const devices = createMemo(() => fetchBambuDevices(id()));
   const expired = () => Date.parse(props.account.expires_at) < Date.now();
   const expiring = () => Date.parse(props.account.expires_at) < Date.now() + 14 * DAY_MS;
 
@@ -116,31 +118,31 @@ function Account(props: { account: BambuAccount; onChanged: () => void; onSignIn
       <Feedback action={action} />
 
       <h3>Printers on this account</h3>
-      <Switch>
-        <Match when={devices.loading}><p class="settings-muted">Loading printers…</p></Match>
-        <Match when={devices.error}><p class="settings-error" role="alert">{errorText(devices.error)}</p></Match>
-        <Match when={devices()?.length === 0}><p class="settings-muted">This account has no printers.</p></Match>
-        <Match when={true}>
-          <ul class="device-list">
-            <For each={devices()}>{(device) => (
-              <li>
-                <button type="button" class="device-row" classList={{ selected: device.added }} disabled={device.added || action.busy()}
-                  onClick={() => void action.run(async () => {
-                    await addPrinter(props.account.id, device.serial);
-                    void refetch();
-                    props.onChanged();
-                  })}>
-                  <span class="device-info">
-                    <span class="device-name">{device.name || device.serial}</span>
-                    <span class="device-meta">{device.model} · {device.online ? "online" : "offline"}</span>
-                  </span>
-                  <span class={device.added ? "device-selected" : "device-select"}>{device.added ? "Added" : "Add"}</span>
-                </button>
-              </li>
-            )}</For>
-          </ul>
-        </Match>
-      </Switch>
+      <Errored fallback={(error) => <p class="settings-error" role="alert">{errorText(error())}</p>}>
+        <Loading fallback={<p class="settings-muted">Loading printers…</p>}>
+          <Show when={devices().length > 0} fallback={<p class="settings-muted">This account has no printers.</p>}>
+            <ul class="device-list">
+              <For each={devices()} keyed={(device) => device.serial}>{(device) => (
+                <li>
+                  <button type="button" class={["device-row", { selected: device().added }]} disabled={device().added || action.busy()}
+                    onClick={() => void action.run(async () => {
+                      await addPrinter(props.account.id, device().serial);
+                      props.onChanged();
+                      // The list shows its own errors.
+                      await refresh(devices).catch(() => undefined);
+                    })}>
+                    <span class="device-info">
+                      <span class="device-name">{device().name || device().serial}</span>
+                      <span class="device-meta">{device().model} · {device().online ? "online" : "offline"}</span>
+                    </span>
+                    <span class={device().added ? "device-selected" : "device-select"}>{device().added ? "Added" : "Add"}</span>
+                  </button>
+                </li>
+              )}</For>
+            </ul>
+          </Show>
+        </Loading>
+      </Errored>
 
       <p class="settings-muted settings-spaced">
         {props.account.signing_expires_at
@@ -170,31 +172,30 @@ function Account(props: { account: BambuAccount; onChanged: () => void; onSignIn
 }
 
 export function BambuCard(props: { onPrintersChanged: () => void }) {
-  const [accounts, { refetch }] = createResource(fetchBambuAccounts);
+  const accounts = createMemo(() => fetchBambuAccounts());
   const [signingIn, setSigningIn] = createSignal(false);
   const changed = () => {
-    void refetch();
+    void refresh(accounts);
     props.onPrintersChanged();
   };
 
   return (
     <section class="settings-card" aria-label="Bambu Lab">
       <h2>Bambu Lab</h2>
-      <Switch>
-        <Match when={accounts.error}><p class="settings-error" role="alert">{errorText(accounts.error)}</p></Match>
-        <Match when={accounts.latest == null}><p class="settings-muted">Loading…</p></Match>
-        <Match when={signingIn() || accounts.latest?.length === 0}>
-          <LoginForm
-            onDone={() => { setSigningIn(false); changed(); }}
-            onCancel={accounts.latest?.length ? () => setSigningIn(false) : undefined}
-          />
-        </Match>
-        <Match when={true}>
-          <For each={accounts.latest}>
-            {(account) => <Account account={account} onChanged={changed} onSignIn={() => setSigningIn(true)} />}
-          </For>
-        </Match>
-      </Switch>
+      <Errored fallback={(error) => <p class="settings-error" role="alert">{errorText(error())}</p>}>
+        <Loading fallback={<p class="settings-muted">Loading…</p>}>
+          <Show when={signingIn() || accounts().length === 0} fallback={
+            <For each={accounts()} keyed={(account) => account.id}>
+              {(account) => <Account account={account()} onChanged={changed} onSignIn={() => setSigningIn(true)} />}
+            </For>
+          }>
+            <LoginForm
+              onDone={() => { setSigningIn(false); changed(); }}
+              onCancel={accounts().length ? () => setSigningIn(false) : undefined}
+            />
+          </Show>
+        </Loading>
+      </Errored>
     </section>
   );
 }

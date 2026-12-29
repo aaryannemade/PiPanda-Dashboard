@@ -45,7 +45,7 @@ second, and serving state from memory. Go will use more memory than Zig did.
 | Live printer state | In memory only, never written per report                                         | Per-second SQLite writes would wear out the SD card.                                                               |
 | Browser updates    | PocketBase realtime, topic `printers/<id>`, at most 2 per second                 | Replaces the 1-second poll.                                                                                        |
 | API                | PocketBase's record API for stored data; `/api/v1/*` for commands and live state | Less custom code. Errors use PocketBase's shape.                                                                   |
-| Frontend           | Keep SolidJS 1.9 and the current design                                          | The rewrite is about the backend.                                                                                  |
+| Frontend           | Keep SolidJS 1.9 and the current design                                          | The rewrite is about the backend. Moved to Solid 2 afterwards.                                                                               |
 | CLI                | `serve`, `setup`, `watch`, `update`, plus PocketBase's own commands              | Bambu login moves to the web UI only. CLI login on the Pi wrote to a directory the service never read.             |
 
 ## Data model

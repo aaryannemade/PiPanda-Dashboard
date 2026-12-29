@@ -1,4 +1,4 @@
-import { Index, Show, createSignal } from "solid-js";
+import { For, Show, createSignal } from "solid-js";
 import { createAction } from "../lib/action";
 import { printers } from "../pocketbase";
 import type { Printer } from "../types";
@@ -10,7 +10,7 @@ function PrinterForm(props: { printer: Printer; onChanged: () => void }) {
   const [draft, setDraft] = createSignal<Partial<Printer>>({});
   const [confirming, setConfirming] = createSignal(false);
   const value = <K extends keyof Printer>(key: K) => (draft()[key] ?? props.printer[key]) as Printer[K];
-  const edit = (change: Partial<Printer>) => setDraft({ ...draft(), ...change });
+  const edit = (change: Partial<Printer>) => setDraft((current) => ({ ...current, ...change }));
 
   const save = (event: Event) => {
     event.preventDefault();
@@ -83,8 +83,10 @@ export function PrintersCard(props: { printers: Printer[]; onChanged: () => void
     <section class="settings-card" aria-label="Printers">
       <h2>Printers</h2>
       <Show when={props.printers.length > 0} fallback={<p class="settings-muted">Printers appear here once you sign in to Bambu Lab.</p>}>
-        {/* Index keeps a form and its edits when the list reloads. */}
-        <Index each={props.printers}>{(printer) => <PrinterForm printer={printer()} onChanged={props.onChanged} />}</Index>
+        {/* The key keeps a form and its edits when the list reloads. */}
+        <For each={props.printers} keyed={(printer) => printer.id}>
+          {(printer) => <PrinterForm printer={printer()} onChanged={props.onChanged} />}
+        </For>
       </Show>
     </section>
   );

@@ -1,38 +1,14 @@
 import { Icon } from "./Icon";
 
-export type View = "devices" | "settings";
-
-interface BottomNavProps {
-  view: View;
-  onNavigate: (view: View) => void;
-}
-
-export function BottomNav(props: BottomNavProps) {
+/** The router marks the link of the open page with `aria-current`. */
+export function BottomNav() {
   return (
     <nav class="bottom-nav" aria-label="Primary navigation">
-      <button
-        type="button"
-        class={props.view === "devices" ? "active" : undefined}
-        aria-current={props.view === "devices" ? "page" : undefined}
-        onClick={() => props.onNavigate("devices")}
-      >
-        <Icon name="printer" size={28} /><span>Devices</span>
-      </button>
-      <button
-        type="button"
-        disabled
-        title="Models — coming soon"
-      >
+      <a href="/"><Icon name="printer" size={28} /><span>Devices</span></a>
+      <button type="button" disabled title="Models — coming soon">
         <Icon name="cube" size={28} /><span>Models</span>
       </button>
-      <button
-        type="button"
-        class={props.view === "settings" ? "active" : undefined}
-        aria-current={props.view === "settings" ? "page" : undefined}
-        onClick={() => props.onNavigate("settings")}
-      >
-        <Icon name="settings" size={28} /><span>Settings</span>
-      </button>
+      <a href="/settings"><Icon name="settings" size={28} /><span>Settings</span></a>
     </nav>
   );
 }

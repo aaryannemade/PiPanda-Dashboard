@@ -10,21 +10,19 @@ interface IconProps {
 }
 
 export function Icon(props: IconProps) {
-  const common = {
-    width: props.size ?? 24,
-    height: props.size ?? 24,
-    viewBox: "0 0 24 24",
-    fill: props.filled ? "currentColor" : "none",
-    stroke: "currentColor",
-    "stroke-width": props.filled ? 0 : 1.8,
-    "stroke-linecap": "round" as const,
-    "stroke-linejoin": "round" as const,
-    class: props.class,
-    "aria-hidden": true,
-  };
-
   return (
-    <svg {...common}>
+    <svg
+      width={props.size ?? 24}
+      height={props.size ?? 24}
+      viewBox="0 0 24 24"
+      fill={props.filled ? "currentColor" : "none"}
+      stroke="currentColor"
+      stroke-width={props.filled ? 0 : 1.8}
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      class={props.class}
+      aria-hidden="true"
+    >
       <Show when={props.name === "camera"}>
         <path d="M5 7.5h3l1.4-2h5.2l1.4 2h3a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z" />
         <circle cx="12" cy="13" r="3.5" />

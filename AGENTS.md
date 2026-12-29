@@ -38,9 +38,15 @@ browser test. Keep the two in sync.
   `cmd/simulator` share them.
 - `migrations`: collections and access rules. Released migrations never change;
   add a new file.
-- `web/src`: SolidJS, not React. `pocketbase.ts` is the session, `api.ts` the
-  `/api/v1` client. `web/dist` is embedded, so run `just web-build` before
+- `web/src`: Solid 2 with its router, not React and not Solid 1. Read
+  `web/node_modules/solid-js/CHEATSHEET.md` before changing it. `router.ts` has
+  the pages, `pocketbase.ts` is the session, `api.ts` the `/api/v1` client. `web/dist` is embedded, so run `just web-build` before
   building a binary; an empty `dist` builds without an error.
+
+Two Solid 2 traps that types and builds do not catch: `aria-*` needs `"true"` or
+`"false"`, because a boolean only adds or removes the attribute. A plain signal
+set along with `refresh()` shows only once the refresh is done, so a busy flag
+needs `createOptimistic`. `just dev` with `just web` prints Solid's warnings.
 
 Users and Home Assistant are edited only in the PocketBase dashboard, so their
 fields carry `Help` texts and `server.checkHomeAssistant` tests the connection on

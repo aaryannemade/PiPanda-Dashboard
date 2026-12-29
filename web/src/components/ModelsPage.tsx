@@ -26,10 +26,9 @@ interface ModelCardProps {
 function ModelCard(props: ModelCardProps) {
   return (
     <article
-      class="model-card"
-      classList={{ nsfw: props.model.nsfw }}
+      class={["model-card", { nsfw: props.model.nsfw }]}
       role="button"
-      tabIndex={0}
+      tabindex={0}
       aria-label={`${props.model.title} by ${props.model.creator || "unknown maker"}`}
       onClick={() => props.onOpen(props.model)}
       onKeyDown={(event) => {
@@ -84,11 +83,6 @@ export function ModelsPage() {
   /// landing after a newer search cannot overwrite the newer results.
   let sequence = 0;
 
-  /**
-   * `offset` is passed in rather than read from `models()` so that this reads
-   * no signal at all. It is called from inside an effect, where reading
-   * `models()` would make the effect depend on the state it writes and loop.
-   */
   const load = async (activeKeyword: string, offset: number) => {
     const append = offset > 0;
     const token = ++sequence;
@@ -118,10 +112,7 @@ export function ModelsPage() {
 
   // Also performs the initial load: the effect runs once on mount with the
   // empty keyword, which the backend answers with the newest-first feed.
-  createEffect(() => {
-    const active = keyword();
-    void load(active, 0);
-  });
+  createEffect(keyword, (active) => void load(active, 0));
 
   onCleanup(() => {
     sequence += 1;

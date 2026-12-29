@@ -1,5 +1,5 @@
-import { For, Match, Show, Switch, createResource, createSignal, onCleanup, onMount } from "solid-js";
-import { Portal } from "solid-js/web";
+import { Errored, For, Loading, Show, createMemo, createSignal, onSettled } from "solid-js";
+import { Portal } from "@solidjs/web";
 import { errorText, fetchMakerworldModel, makerworldCoverUrl } from "../api";
 import type { MakerworldModel } from "../types";
 import { Icon } from "./Icon";
@@ -34,21 +34,62 @@ function formatCount(value: number): string {
   return value.toLocaleString();
 }
 
-export function ModelModal(props: ModelModalProps) {
-  const [detail] = createResource(
-    () => props.model.id,
-    (id) => fetchMakerworldModel(id),
-  );
+function Gallery(props: { model: MakerworldModel; pictures: string[] }) {
   const [active, setActive] = createSignal(0);
-  let closeButton: HTMLButtonElement | undefined;
+  const images = createMemo(() => galleryImages(props.model.cover, props.pictures));
 
-  // The cover is known before the detail fetch resolves, so the gallery is
-  // usable immediately and only grows.
-  const gallery = () => galleryImages(props.model.cover, (detail.error ? undefined : detail())?.pictures ?? []);
+  return (
+    <div class="model-gallery" aria-label="Model images">
+      <div class="model-gallery-stage">
+        <Show
+          when={images()[active()]}
+          fallback={<div class="model-cover-empty"><Icon name="cube" size={48} /></div>}
+        >
+          {(src) => (
+            <img
+              class={{ nsfw: props.model.nsfw }}
+              src={makerworldCoverUrl(src(), 800)}
+              alt={`Image ${active() + 1} of ${props.model.title}`}
+              decoding="async"
+            />
+          )}
+        </Show>
+      </div>
+      <Show when={images().length > 1}>
+        <div class="model-gallery-thumbs">
+          <For each={images()}>
+            {(src, index) => (
+              <button
+                type="button"
+                class={{ active: index() === active() }}
+                aria-label={`Show image ${index() + 1}`}
+                aria-current={index() === active() ? "true" : undefined}
+                onClick={() => setActive(index())}
+              >
+                <img
+                  class={{ nsfw: props.model.nsfw }}
+                  src={makerworldCoverUrl(src, 160)}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                />
+              </button>
+            )}
+          </For>
+        </div>
+      </Show>
+    </div>
+  );
+}
+
+export function ModelModal(props: ModelModalProps) {
+  const id = createMemo(() => props.model.id);
+  const detail = createMemo(() => fetchMakerworldModel(id()));
+  let closeButton: HTMLButtonElement | undefined;
 
   // Mirrors HomeAssistantModal: lock the page behind the dialog, trap Tab, and
   // give focus back to whatever opened it.
-  onMount(() => {
+  onSettled(() => {
     const previousOverflow = document.body.style.overflow;
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
     const app = document.querySelector<HTMLElement>(".app-shell");
@@ -78,12 +119,12 @@ export function ModelModal(props: ModelModalProps) {
       }
     };
     window.addEventListener("keydown", onKeyDown);
-    onCleanup(() => {
+    return () => {
       document.body.style.overflow = previousOverflow;
       if (app) app.inert = wasInert;
       window.removeEventListener("keydown", onKeyDown);
       previousFocus?.focus();
-    });
+    };
   });
 
   return (
@@ -101,46 +142,12 @@ export function ModelModal(props: ModelModalProps) {
           </button>
 
           <div class="model-modal-layout">
-            <div class="model-gallery" aria-label="Model images">
-              <div class="model-gallery-stage">
-                <Show
-                  when={gallery()[active()]}
-                  fallback={<div class="model-cover-empty"><Icon name="cube" size={48} /></div>}
-                >
-                  {(src) => (
-                    <img
-                      classList={{ nsfw: props.model.nsfw }}
-                      src={makerworldCoverUrl(src(), 800)}
-                      alt={`Image ${active() + 1} of ${props.model.title}`}
-                      decoding="async"
-                    />
-                  )}
-                </Show>
-              </div>
-              <Show when={gallery().length > 1}>
-                <div class="model-gallery-thumbs">
-                  <For each={gallery()}>
-                    {(src, index) => (
-                      <button
-                        type="button"
-                        classList={{ active: index() === active() }}
-                        aria-label={`Show image ${index() + 1}`}
-                        aria-current={index() === active() ? "true" : undefined}
-                        onClick={() => setActive(index())}
-                      >
-                        <img
-                          classList={{ nsfw: props.model.nsfw }}
-                          src={makerworldCoverUrl(src, 160)}
-                          alt=""
-                          loading="lazy"
-                          decoding="async"
-                        />
-                      </button>
-                    )}
-                  </For>
-                </div>
-              </Show>
-            </div>
+            {/* The cover is known already; the other pictures come with the detail. */}
+            <Errored fallback={<Gallery model={props.model} pictures={[]} />}>
+              <Loading fallback={<Gallery model={props.model} pictures={[]} />}>
+                <Gallery model={props.model} pictures={detail().pictures} />
+              </Loading>
+            </Errored>
 
             <div class="model-modal-scroll">
               <header class="model-modal-heading">
@@ -165,44 +172,34 @@ export function ModelModal(props: ModelModalProps) {
               </a>
               <p class="model-modal-note">Downloading and slicing happen on MakerWorld; pipanda only browses.</p>
 
-              <Switch>
-                <Match when={detail.loading}>
-                  <p class="settings-muted" role="status">Loading model details...</p>
-                </Match>
-                <Match when={detail.error}>
-                  <p class="settings-error" role="alert">{errorText(detail.error)}</p>
-                </Match>
-                <Match when={detail()}>
-                  {(loaded) => (
-                    <>
-                      <Show when={loaded().categories.length > 0}>
-                        <p class="model-modal-meta">{loaded().categories.join(" › ")}</p>
-                      </Show>
+              <Errored fallback={(error) => <p class="settings-error" role="alert">{errorText(error())}</p>}>
+                <Loading fallback={<p class="settings-muted" role="status">Loading model details...</p>}>
+                  <Show when={detail().categories.length > 0}>
+                    <p class="model-modal-meta">{detail().categories.join(" › ")}</p>
+                  </Show>
 
-                      <Show
-                        when={summaryText(loaded().summary_html)}
-                        fallback={<p class="settings-muted">This model has no description.</p>}
-                      >
-                        {(text) => <p class="model-modal-summary">{text()}</p>}
-                      </Show>
+                  <Show
+                    when={summaryText(detail().summary_html)}
+                    fallback={<p class="settings-muted">This model has no description.</p>}
+                  >
+                    {(text) => <p class="model-modal-summary">{text()}</p>}
+                  </Show>
 
-                      <Show when={loaded().tags.length > 0}>
-                        <ul class="model-tags" aria-label="Tags">
-                          <For each={loaded().tags}>{(tag) => <li>{tag}</li>}</For>
-                        </ul>
-                      </Show>
+                  <Show when={detail().tags.length > 0}>
+                    <ul class="model-tags" aria-label="Tags">
+                      <For each={detail().tags}>{(tag) => <li>{tag}</li>}</For>
+                    </ul>
+                  </Show>
 
-                      <dl class="model-modal-facts">
-                        <Show when={loaded().license}>
-                          <div><dt>License</dt><dd>{loaded().license}</dd></div>
-                        </Show>
-                        <div><dt>Print profiles</dt><dd>{formatCount(loaded().instance_count)}</dd></div>
-                        <div><dt>Comments</dt><dd>{formatCount(loaded().comment_count)}</dd></div>
-                      </dl>
-                    </>
-                  )}
-                </Match>
-              </Switch>
+                  <dl class="model-modal-facts">
+                    <Show when={detail().license}>
+                      <div><dt>License</dt><dd>{detail().license}</dd></div>
+                    </Show>
+                    <div><dt>Print profiles</dt><dd>{formatCount(detail().instance_count)}</dd></div>
+                    <div><dt>Comments</dt><dd>{formatCount(detail().comment_count)}</dd></div>
+                  </dl>
+                </Loading>
+              </Errored>
             </div>
           </div>
         </section>

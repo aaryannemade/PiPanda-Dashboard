@@ -45,7 +45,7 @@ export function DeviceControls(props: DeviceControlsProps) {
         onCommand={props.onPrintCommand}
       />
       <div class="control-layout">
-        <article class="nozzle-card panel interactive-panel" role="button" tabIndex={0}
+        <article class="nozzle-card panel interactive-panel" role="button" tabindex={0}
           aria-label="Temperature controls" aria-haspopup="dialog"
           onClick={(event) => { event.currentTarget.focus(); setPopup("temperature"); }}
           onKeyDown={(event) => openOnKey(event, "temperature")}>
@@ -83,11 +83,10 @@ export function DeviceControls(props: DeviceControlsProps) {
               <strong>{props.controls.light.on == null ? "Unknown" : props.lightOn ? "On" : "Off"}</strong>
             </button>
             <button
-              class="switch"
-              classList={{ enabled: props.lightOn, pending: props.lightPending }}
+              class={["switch", { enabled: props.lightOn, pending: props.lightPending }]}
               type="button"
               role="switch"
-              aria-checked={props.lightOn}
+              aria-checked={props.lightOn ? "true" : "false"}
               aria-label="Chamber light"
               disabled={!props.lightControlAvailable || props.lightPending}
               onClick={props.onToggleLight}
@@ -101,7 +100,7 @@ export function DeviceControls(props: DeviceControlsProps) {
         </div>
       </div>
 
-      <div class="telemetry-strip panel interactive-panel" role="button" tabIndex={0}
+      <div class="telemetry-strip panel interactive-panel" role="button" tabindex={0}
         aria-label="Fan controls" aria-haspopup="dialog"
         onClick={(event) => { event.currentTarget.focus(); setPopup("fan"); }}
         onKeyDown={(event) => openOnKey(event, "fan")}>

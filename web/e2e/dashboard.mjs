@@ -36,7 +36,7 @@ async function superuserToken() {
 }
 
 const shot = async (page, name) => screenshots && page.screenshot({ path: `${screenshots}/${name}.png`, fullPage: true });
-const nav = (page, name) => page.getByRole("navigation").getByRole("button", { name }).click();
+const nav = (page, name) => page.getByRole("navigation").getByRole("link", { name }).click();
 const card = (page, name) => page.getByRole("region", { name, exact: true });
 const step = (name) => console.log(`- ${name}`);
 
@@ -48,7 +48,23 @@ try {
   await shot(page, "sign-in");
   await signIn(page, "admin@example.com", "password123");
   await page.getByText("No printer yet").waitFor();
-  await page.getByRole("button", { name: "Open Settings" }).click();
+  await page.getByRole("link", { name: "Open Settings" }).click();
+
+  step("pages have addresses");
+  const settings = page.getByRole("heading", { name: "Settings" });
+  await settings.waitFor();
+  assert.equal(new URL(page.url()).pathname, "/settings");
+  await page.reload();
+  await settings.waitFor();
+  assert.equal(await page.locator('[aria-current="page"]').innerText(), "Settings");
+  await page.goBack();
+  await page.getByText("No printer yet").waitFor();
+  await page.goForward();
+  await settings.waitFor();
+  await page.goto(`${url}/no-such-page`);
+  await page.getByText("No printer yet").waitFor();
+  assert.equal(new URL(page.url()).pathname, "/");
+  await nav(page, "Settings");
 
   step("Bambu login with an emailed code");
   const bambu = card(page, "Bambu Lab");
@@ -83,6 +99,11 @@ try {
   await page.frameLocator("iframe").getByText("Simulated camera").waitFor();
   await page.waitForFunction(() => document.querySelector('img[alt="Print preview"]')?.naturalWidth > 0);
 
+  // A frame that reloads on every update would restart the video.
+  const frame = await page.locator("iframe").elementHandle();
+  let frameLoads = 0;
+  page.on("request", (request) => { if (request.url().includes("/stream.html")) frameLoads++; });
+
   step("light and print controls");
   const light = page.getByRole("switch", { name: "Chamber light" });
   await light.click();
@@ -97,12 +118,54 @@ try {
   assert.equal(await page.getByRole("alert").count(), 0);
   await shot(page, "dashboard");
 
+  step("temperature and fan popups");
+  const temperature = page.getByRole("button", { name: "Temperature controls" });
+  await temperature.click();
+  const popup = page.getByRole("dialog");
+  await page.waitForFunction(() => document.activeElement?.textContent === "Close");
+  assert.equal(await page.evaluate(() => document.body.style.overflow), "hidden");
+  const bed = popup.locator("section", { hasText: "Bed" });
+  await bed.getByRole("spinbutton").fill("999");
+  await bed.getByRole("spinbutton").evaluate((input) => { input.form.noValidate = true; });
+  await bed.getByRole("button", { name: "Set" }).click();
+  await bed.getByRole("alert").waitFor();
+  await bed.getByRole("spinbutton").fill("55");
+  // An update from the printer must not overwrite what is being typed.
+  await page.waitForTimeout(2500);
+  assert.equal(await bed.getByRole("spinbutton").inputValue(), "55");
+  await bed.getByRole("button", { name: "Set" }).click();
+  await bed.getByText("Confirmed by printer").waitFor();
+  assert.equal(await bed.getByRole("spinbutton").inputValue(), "55");
+  await shot(page, "temperature");
+  await page.keyboard.press("Escape");
+  await popup.waitFor({ state: "detached" });
+  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Temperature controls");
+  assert.equal(await page.evaluate(() => document.body.style.overflow), "");
+  await page.getByRole("button", { name: "Fan controls" }).click();
+  const aux = popup.locator("section", { hasText: "Aux fan" });
+  await aux.getByRole("spinbutton").fill("40");
+  await aux.getByRole("button", { name: "Set" }).click();
+  await aux.getByText("Confirmed by printer").waitFor();
+  await popup.getByRole("button", { name: "Close" }).click();
+
+  step("speed menu and stop confirmation");
+  await page.getByRole("button", { name: "Print speed" }).click();
+  await page.getByRole("radio", { name: /Sport/ }).click();
+  await page.getByRole("button", { name: "Print speed" }).getByText("Sport").waitFor();
+  await page.getByRole("button", { name: "Stop print" }).click();
+  await page.getByRole("button", { name: "Confirm stopping the print" }).waitFor();
+  await page.getByRole("button", { name: "Stop print" }).waitFor();
+  await page.getByText("Printing", { exact: true }).waitFor();
+  assert.equal(frameLoads, 0, "the camera frame reloaded");
+  assert.ok(await frame.evaluate((element) => element.isConnected), "the camera frame was replaced");
+
   step("printer selector");
   await page.getByLabel("Printer", { exact: true }).selectOption({ label: "Office" });
   await page.getByRole("heading", { name: "Office" }).waitFor();
   await page.getByText("Ready", { exact: true }).waitFor();
   await page.reload();
   await page.getByRole("heading", { name: "Office" }).waitFor();
+  assert.equal(await page.getByLabel("Printer", { exact: true }).evaluate((el) => el.selectedOptions[0]?.textContent), "Office");
 
   step("printer settings");
   await nav(page, "Settings");
@@ -118,9 +181,25 @@ try {
   await form.getByRole("button", { name: "Save" }).click();
   await form.getByText("Saved.").waitFor();
   await printers.locator("summary", { hasText: "Garage" }).waitFor();
+  // A change made elsewhere reloads the list, but keeps unsaved edits.
+  await form.getByLabel("Name").fill("Unsaved");
+  await page.evaluate(async () => {
+    const { token } = JSON.parse(localStorage.getItem("pocketbase_auth"));
+    const headers = { Authorization: token, "Content-Type": "application/json" };
+    const { items } = await (await fetch("/api/collections/printers/records", { headers })).json();
+    const { id } = items.find((printer) => printer.name === "Workshop");
+    await fetch(`/api/collections/printers/records/${id}`, { method: "PATCH", headers, body: JSON.stringify({ name: "Workshop 2" }) });
+  });
+  await printers.locator("summary", { hasText: "Workshop 2" }).waitFor();
+  assert.equal(await form.getByLabel("Name").inputValue(), "Unsaved");
 
   step("Home Assistant and users from PocketBase");
-  await card(page, "Users and Home Assistant").getByRole("link", { name: "Open PocketBase" }).waitFor();
+  // The router must leave this link to the browser.
+  const opened = page.waitForEvent("popup");
+  await card(page, "Users and Home Assistant").getByRole("link", { name: "Open PocketBase" }).click();
+  const pocketbase = await opened;
+  await pocketbase.waitForURL(/\/_\//);
+  await pocketbase.close();
   await shot(page, "settings");
   const token = await superuserToken();
   const create = async (collection, data) => {
@@ -137,13 +216,20 @@ try {
   await create("home_assistant_entities", { entity_id: "light.desk", group: "light" });
   await lights.click();
   await page.getByRole("dialog").getByText("Desk lamp").waitFor();
+  const lamp = page.getByRole("switch", { name: "Desk lamp" });
+  const lampWas = await lamp.getAttribute("aria-checked");
+  await lamp.click();
+  await page.waitForFunction((was) => {
+    const el = document.querySelector('[aria-label="Desk lamp"]');
+    return el && el.getAttribute("aria-checked") !== was && !el.disabled;
+  }, lampWas);
   await page.keyboard.press("Escape");
   const member = await create("users", { email: "member@example.com", password: "password456", passwordConfirm: "password456", role: "member" });
 
   step("member account on a phone");
   const phone = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await signIn(phone, "member@example.com", "password456");
-  await phone.getByRole("heading", { name: "Workshop" }).waitFor();
+  await phone.getByRole("heading", { name: "Workshop 2" }).waitFor();
   await phone.getByText("Online", { exact: true }).waitFor();
   await phone.waitForFunction(() => document.querySelector('img[alt="Print preview"]')?.naturalWidth > 0);
   await shot(phone, "phone");
@@ -162,6 +248,10 @@ try {
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.getByRole("button", { name: "Sign in" }).waitFor();
   assert.equal((await page.request.get(`${url}/camera/stream.html`)).status(), 401, "the camera is open after sign-out");
+  await signIn(page, "admin@example.com", "password123");
+  await card(page, "Printers").getByText("Garage").waitFor();
+  await nav(page, "Devices");
+  await page.getByText("Online", { exact: true }).waitFor();
 
   assert.deepEqual(problems, []);
   console.log("Browser test passed");

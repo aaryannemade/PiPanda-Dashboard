@@ -1,18 +1,14 @@
-import { Show } from "solid-js";
+import { Show, useContext } from "solid-js";
+import { PrintersContext } from "../lib/printers";
 import { isAdmin } from "../pocketbase";
-import type { Printer } from "../types";
 import { BambuCard } from "./BambuCard";
 import { Icon } from "./Icon";
 import { ManagementCard } from "./ManagementCard";
 import { PrintersCard } from "./PrintersCard";
 import { ProfileCard } from "./ProfileCard";
 
-interface SettingsPageProps {
-  printers: Printer[];
-  onPrintersChanged: () => void;
-}
-
-export function SettingsPage(props: SettingsPageProps) {
+export function SettingsPage() {
+  const printers = useContext(PrintersContext);
   return (
     <main class="settings">
       <header class="settings-head">
@@ -21,8 +17,8 @@ export function SettingsPage(props: SettingsPageProps) {
       </header>
       <ProfileCard />
       <Show when={isAdmin()}>
-        <BambuCard onPrintersChanged={props.onPrintersChanged} />
-        <PrintersCard printers={props.printers} onChanged={props.onPrintersChanged} />
+        <BambuCard onPrintersChanged={printers.reload} />
+        <PrintersCard printers={printers.list() ?? []} onChanged={printers.reload} />
         <ManagementCard />
       </Show>
     </main>

@@ -45,7 +45,7 @@ export function JobCard(props: JobCardProps) {
           <p class="job-profile">{props.job.profile ?? "Printer is ready"}</p>
           <div class="job-status-line">
             <strong>{props.job.progress_percent == null ? "—" : `${progress()}%`}</strong>
-            <span classList={{ success: props.job.result === "success", failed: props.job.result === "failed" }}>
+            <span class={{ success: props.job.result === "success", failed: props.job.result === "failed" }}>
               {friendlyState(props.job.state, props.job.result)}
             </span>
           </div>
