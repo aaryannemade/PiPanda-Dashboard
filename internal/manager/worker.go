@@ -108,6 +108,7 @@ func (w *worker) run(ctx context.Context) {
 
 func (w *worker) connect(ctx context.Context) {
 	backoff := minBackoff
+	logged := ""
 	for ctx.Err() == nil {
 		select {
 		case <-w.restart:
@@ -146,10 +147,13 @@ func (w *worker) connect(ctx context.Context) {
 			return
 		}
 		w.setError(err)
-		slog.Warn("printer connection ended", "printer", t.printer.Name, "error", err)
-
 		if time.Since(started) > maxBackoff {
-			backoff = minBackoff
+			backoff, logged = minBackoff, ""
+		}
+		// A printer that is switched off fails every minute. Say it once.
+		if message := fmt.Sprint(err); message != logged {
+			logged = message
+			slog.Warn("printer connection ended", "printer", t.printer.Name, "error", err)
 		}
 		delay := backoff
 		backoff = min(backoff*2, maxBackoff)
