@@ -7,6 +7,11 @@ on:
         description: Release version (for example 0.2.0)
         required: true
         type: string
+      prerelease:
+        description: Pre-release, which `pipanda update` does not install
+        required: true
+        default: true
+        type: boolean
 
 concurrency:
   group: pi-release-${{ inputs.version }}
@@ -44,12 +49,12 @@ jobs:
             echo "INSTALLER=pipanda-$version-aarch64.run"
           } >>"$FORGEJO_ENV"
 
-      - name: Set up Zig
-        uses: https://github.com/mlugg/setup-zig@v2
+      - name: Set up Go
+        uses: https://github.com/actions/setup-go@v5
         with:
-          version: 0.16.0
+          go-version-file: go.mod
           # GitHub's cache service is not available on Forgejo.
-          use-cache: false
+          cache: false
 
       - name: Set up Bun
         uses: https://github.com/oven-sh/setup-bun@v2
@@ -66,40 +71,36 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
-            binutils-aarch64-linux-gnu curl jq shellcheck
+            curl jq shellcheck
 
       - name: Verify source
         shell: bash
         run: |
           set -euo pipefail
-          zig fmt --check src build.zig
-          zig build check
-          zig build test --summary all
+          test -z "$(gofmt -l $(git ls-files '*.go') | tee /dev/stderr)"
+          go vet ./...
+          go test ./...
           bun run --cwd web check
-          bun tools/signing-setup.mjs --self-test
-          bash -n deploy/pi-os/*.sh deploy/pi-os/pipanda-camera-source deploy/pi-os/pipanda-camera-test deploy/pi-os/pipanda-signing-refresh deploy/pi-os/pipanda.bash-completion deploy/pi-os/tests/*.sh
-          shellcheck deploy/pi-os/*.sh deploy/pi-os/pipanda-camera-source deploy/pi-os/pipanda-camera-test deploy/pi-os/pipanda-signing-refresh deploy/pi-os/pipanda.bash-completion deploy/pi-os/tests/*.sh
+          scripts=(deploy/pi-os/*.sh deploy/pi-os/pipanda-camera-source deploy/pi-os/pipanda-camera-test deploy/pi-os/pipanda.bash-completion deploy/pi-os/tests/*.sh web/e2e/run.sh)
+          for script in "${scripts[@]}"; do bash -n "$script"; done
+          shellcheck "${scripts[@]}"
           bash deploy/pi-os/tests/run.sh
 
       - name: Build frontend
         run: bun run --cwd web build
 
-      - name: Cross-compile static backend
-        run: >-
-          zig build
-          -Dtarget=aarch64-linux-musl
-          -Dcpu=baseline
-          -Doptimize=ReleaseSafe
-
-      - name: Reject unsupported ARM crypto instructions
+      - name: Build the static ARM64 binary
         shell: bash
+        env:
+          GOOS: linux
+          GOARCH: arm64
+          CGO_ENABLED: "0"
         run: |
           set -euo pipefail
-          if aarch64-linux-gnu-objdump -d zig-out/bin/pipanda | \
-            awk '$3 ~ /^(aes|sha|pmull)/ { found=1 } END { exit !found }'; then
-            echo "Release binary contains optional ARM crypto instructions unsupported by Pi Zero 2 W" >&2
-            exit 1
-          fi
+          mkdir -p dist
+          go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o dist/pipanda .
+          # An empty web/dist builds without an error.
+          grep -q '/assets/index-' dist/pipanda
 
       - name: Download verified go2rtc
         shell: bash
@@ -137,8 +138,7 @@ jobs:
           set -euo pipefail
           bash deploy/pi-os/make-installer.sh \
             "$VERSION" \
-            zig-out/bin/pipanda \
-            web/dist \
+            dist/pipanda \
             release/go2rtc \
             "release/$INSTALLER"
           (cd release && sha256sum "$INSTALLER" >"$INSTALLER.sha256")
@@ -162,9 +162,7 @@ jobs:
           bash release/extracted/install.sh --root "$(pwd)/release/staged"
           test -x release/staged/usr/local/bin/pipanda
           test -x release/staged/usr/local/bin/pipanda-update
-          test -f release/staged/usr/local/share/pipanda/frontend/index.html
           test -f release/staged/etc/systemd/system/pipanda.service
-          test -L release/staged/etc/nginx/sites-enabled/pipanda
           rm -rf release/extracted release/staged release/go2rtc
 
       - name: Upload workflow artifact
@@ -195,3 +193,4 @@ jobs:
           release-notes-file: release/pipanda-${{ env.VERSION }}-CHANGELOG.md
           # Keep existing releases/tags intact; publish only after uploading assets.
           override: false
+          prerelease: ${{ inputs.prerelease }}
