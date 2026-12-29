@@ -1,6 +1,6 @@
 import { Show } from "solid-js";
 
-export type IconName = "camera" | "chevron" | "close" | "cube" | "download" | "droplet" | "external" | "eye" | "fan" | "gauge" | "heart" | "light" | "pause" | "play" | "printer" | "rotate" | "scan" | "search" | "settings" | "star" | "stop" | "thermometer" | "user";
+export type IconName = "camera" | "chevron" | "close" | "cube" | "download" | "droplet" | "external" | "eye" | "fan" | "gauge" | "heart" | "light" | "panda" | "pause" | "play" | "printer" | "rotate" | "scan" | "search" | "settings" | "star" | "stop" | "thermometer" | "user";
 
 interface IconProps {
   name: IconName;
@@ -58,6 +58,10 @@ export function Icon(props: IconProps) {
       </Show>
       <Show when={props.name === "light"}>
         <path d="M9 18h6M9.7 21h4.6M8.5 15.5A6 6 0 1 1 15.5 15.5c-.8.6-1.1 1.2-1.1 2H9.6c0-.8-.3-1.4-1.1-2Z" />
+      </Show>
+      {/* From Material Design Icons, Apache License 2.0. */}
+      <Show when={props.name === "panda"}>
+        <path fill="currentColor" stroke="none" d="M12 3c1.74 0 3.36.5 4.74 1.35C17.38 3.53 18.38 3 19.5 3A3.5 3.5 0 0 1 23 6.5c0 1.5-.95 2.78-2.28 3.28c.18.72.28 1.45.28 2.22a9 9 0 0 1-9 9a9 9 0 0 1-9-9c0-.77.1-1.5.28-2.22A3.51 3.51 0 0 1 1 6.5A3.5 3.5 0 0 1 4.5 3c1.12 0 2.12.53 2.76 1.35C8.64 3.5 10.26 3 12 3m0 2a7 7 0 0 0-7 7a7 7 0 0 0 7 7a7 7 0 0 0 7-7a7 7 0 0 0-7-7m4.19 5.3c.36 1.33-.11 2.61-1.04 2.86c-.94.26-1.98-.62-2.34-1.96c-.36-1.33.11-2.61 1.04-2.86c.94-.25 1.98.62 2.34 1.96m-8.38 0c.36-1.34 1.4-2.21 2.34-1.96c.93.25 1.4 1.53 1.04 2.86c-.36 1.34-1.4 2.22-2.34 1.96c-.93-.25-1.4-1.53-1.04-2.86M12 14c.6 0 1.13.19 1.5.5l-1 1c0 .42.34.75.75.75a.75.75 0 0 0 .75-.75a.5.5 0 0 1 .5-.5a.5.5 0 0 1 .5.5a1.75 1.75 0 0 1-1.75 1.75c-.49 0-.93-.2-1.25-.53c-.32.33-.76.53-1.25.53A1.75 1.75 0 0 1 9 15.5a.5.5 0 0 1 .5-.5a.5.5 0 0 1 .5.5a.75.75 0 0 0 .75.75a.75.75 0 0 0 .75-.75l-1-1c.37-.31.9-.5 1.5-.5" />
       </Show>
       <Show when={props.name === "pause"}><path d="M8.5 5.5v13M15.5 5.5v13" /></Show>
       <Show when={props.name === "play"}><path d="M7.5 5.2v13.6L18.5 12 7.5 5.2Z" /></Show>

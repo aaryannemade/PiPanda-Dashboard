@@ -42,7 +42,7 @@ export function SignInPage() {
   return (
     <main class="settings sign-in">
       <header class="settings-head">
-        <Icon name="printer" size={26} />
+        <Icon name="panda" size={34} />
         <h1>PiPanda</h1>
       </header>
       <section class="settings-card" aria-label="Sign in">
