@@ -331,3 +331,10 @@ func selfSigned() (tls.Certificate, error) {
 	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, err
 }
+
+// State is the current value of one status field.
+func (p *Printer) State(field string) any {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.state[field]
+}
