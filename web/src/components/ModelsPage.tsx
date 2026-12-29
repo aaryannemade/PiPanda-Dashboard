@@ -29,7 +29,7 @@ function ModelCard(props: ModelCardProps) {
       class="model-card"
       classList={{ nsfw: props.model.nsfw }}
       role="button"
-      tabIndex={0}
+      tabindex={0}
       aria-label={`${props.model.title} by ${props.model.creator || "unknown maker"}`}
       onClick={() => props.onOpen(props.model)}
       onKeyDown={(event) => {
