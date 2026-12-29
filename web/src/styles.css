@@ -2578,3 +2578,99 @@ button:disabled {
     animation: none;
   }
 }
+
+/* Accounts, printers and users in Settings. */
+.sign-in {
+  width: min(100%, 440px);
+}
+
+.settings-spaced {
+  margin: 14px 0;
+}
+
+.settings-group + .settings-group {
+  margin-top: 26px;
+  padding-top: 26px;
+  border-top: 1px solid var(--line);
+}
+
+.settings-button.danger {
+  color: #f0a9a9;
+}
+
+.printer-settings {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #131514;
+}
+
+.printer-settings + .printer-settings {
+  margin-top: 10px;
+}
+
+.printer-settings summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  cursor: pointer;
+}
+
+.printer-settings[open] > :not(summary) {
+  margin: 4px 16px 16px;
+}
+
+.user-list {
+  margin-bottom: 22px;
+}
+
+.user-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: #131514;
+}
+
+.user-row .device-name {
+  word-break: break-all;
+}
+
+.user-role,
+.printer-select {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #121413;
+  color: #e8eae8;
+  font-size: 0.86rem;
+}
+
+.printer-select {
+  max-width: 45%;
+}
+
+.empty-dashboard {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  margin: 18vh auto 0;
+  max-width: 420px;
+  padding: 34px 26px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.empty-dashboard h1 {
+  margin: 0;
+  color: #f3f5f3;
+  font: 600 1.35rem/1.2 "Manrope", sans-serif;
+}
+
+.empty-dashboard p {
+  margin: 0;
+}
