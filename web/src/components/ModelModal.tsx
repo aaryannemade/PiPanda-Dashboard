@@ -44,7 +44,7 @@ export function ModelModal(props: ModelModalProps) {
 
   // The cover is known before the detail fetch resolves, so the gallery is
   // usable immediately and only grows.
-  const gallery = () => galleryImages(props.model.cover, detail()?.pictures ?? []);
+  const gallery = () => galleryImages(props.model.cover, (detail.error ? undefined : detail())?.pictures ?? []);
 
   // Mirrors HomeAssistantModal: lock the page behind the dialog, trap Tab, and
   // give focus back to whatever opened it.

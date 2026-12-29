@@ -87,7 +87,7 @@ export function HomeAssistantModal(props: HomeAssistantModalProps) {
   const [commandError, setCommandError] = createSignal<string>();
   let closeButton: HTMLButtonElement | undefined;
 
-  const entities = createMemo(() => (states() ?? []).filter((entity) => entity.group === props.group));
+  const entities = createMemo(() => (states.error ? [] : states() ?? []).filter((entity) => entity.group === props.group));
   const copy = () => GROUP_COPY[props.group];
 
   onMount(() => {
@@ -178,7 +178,7 @@ export function HomeAssistantModal(props: HomeAssistantModalProps) {
               </Match>
               <Match when={entities().length === 0}>
                 <div class="ha-modal-state">
-                  No {props.group === "temperature" ? "temperature" : props.group} entities are configured. Add them in Settings.
+                  No {props.group === "temperature" ? "temperature" : props.group} entities are set up. An admin can add them in PocketBase.
                 </div>
               </Match>
               <Match when={props.group === "temperature"}>
