@@ -1,5 +1,5 @@
 import { For, Show, createEffect, createSignal, onCleanup } from "solid-js";
-import { ApiError, MAKERWORLD_PAGE_SIZE, fetchMakerworldModels, makerworldCoverUrl } from "../api";
+import { errorText, MAKERWORLD_PAGE_SIZE, fetchMakerworldModels, makerworldCoverUrl } from "../api";
 import type { MakerworldModel } from "../types";
 import { Icon } from "./Icon";
 import { ModelModal } from "./ModelModal";
@@ -10,12 +10,6 @@ import { ModelModal } from "./ModelModal";
  * backend-side lock, so bursts queue rather than run in parallel.
  */
 const SEARCH_DEBOUNCE_MS = 350;
-
-function errorText(error: unknown): string {
-  if (error instanceof ApiError) return error.message;
-  if (error instanceof Error) return error.message;
-  return "Could not reach MakerWorld";
-}
 
 /** 1200 -> "1.2k". Counts on popular models run to six figures. */
 function compactCount(value: number): string {

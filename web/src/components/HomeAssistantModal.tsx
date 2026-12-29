@@ -1,6 +1,6 @@
 import { For, Match, Show, Switch, createEffect, createMemo, createResource, createSignal, onCleanup, onMount } from "solid-js";
 import { Portal } from "solid-js/web";
-import { ApiError, controlHomeAssistantEntity, fetchHomeAssistantEntities } from "../api";
+import { errorText, controlHomeAssistantEntity, fetchHomeAssistantEntities } from "../api";
 import type { HomeAssistantEntityState, HomeAssistantGroup } from "../types";
 import { Icon } from "./Icon";
 
@@ -14,12 +14,6 @@ const GROUP_COPY: Record<HomeAssistantGroup, { title: string; description: strin
   temperature: { title: "Home temperatures", description: "Live readings from your configured Home Assistant entities." },
   fan: { title: "Home fans", description: "Switch fans and set speed where supported." },
 };
-
-function errorText(error: unknown): string {
-  if (error instanceof ApiError) return error.message;
-  if (error instanceof Error) return error.message;
-  return "Could not reach Home Assistant";
-}
 
 function displayReading(entity: HomeAssistantEntityState): string {
   if (!entity.available) return entity.state;

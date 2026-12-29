@@ -8,6 +8,7 @@ import { Icon } from "./Icon";
 export type PrinterControlGroup = "temperature" | "fan";
 
 interface PrinterControlsModalProps {
+  printerId: string;
   group: PrinterControlGroup;
   controls: Dashboard["controls"];
   available: boolean;
@@ -86,7 +87,7 @@ export function PrinterControlsModal(props: PrinterControlsModalProps) {
                   </div>
                   <PrinterValueControl label={`${fan.name} fan speed`} unit="%" max={100} tolerance={7}
                     value={props.controls.fans[fan.field]} available={props.available}
-                    onSet={(value, signal) => setPrinterFan(fan.id, value, signal)} />
+                    onSet={(value, signal) => setPrinterFan(props.printerId, fan.id, value, signal)} />
                 </section>
               )}</For>
             }>
@@ -99,7 +100,7 @@ export function PrinterControlsModal(props: PrinterControlsModalProps) {
                   </div>
                   <PrinterValueControl label={`${heater.name} target`} unit="°C" max={heater.max}
                     value={props.controls.temperatures[heater.id].target} available={props.available}
-                    onSet={(value, signal) => setPrinterTemperature(heater.id, value, signal)} />
+                    onSet={(value, signal) => setPrinterTemperature(props.printerId, heater.id, value, signal)} />
                   <p class="printer-control-note">0–{heater.max}°C · 0 turns the heater off</p>
                 </section>
               )}</For>

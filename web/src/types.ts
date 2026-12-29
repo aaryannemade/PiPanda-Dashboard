@@ -1,10 +1,34 @@
+export interface User {
+  id: string;
+  email: string;
+  name: string;
+  role: "admin" | "member";
+}
+
+/** A stored printer. Its access code is never sent to the browser. */
+export interface Printer {
+  id: string;
+  bambu_account: string;
+  serial: string;
+  name: string;
+  model: string;
+  transport: "cloud" | "lan";
+  host: string;
+  camera_stream: string;
+  enabled: boolean;
+}
+
 export interface Dashboard {
   api_version: number;
   printer: {
     id: string;
+    serial: string;
     name: string;
     model: string;
+    /** The printer itself is reporting. */
     online: boolean;
+    /** The broker connection, which can be up while the printer is off. */
+    connection: "connecting" | "connected" | "unauthorized" | "unreachable";
     state: string | null;
     wifi_signal: string | null;
     error_code: number | null;
@@ -25,10 +49,6 @@ export interface Dashboard {
     remaining_minutes: number | null;
     layer: number | null;
     total_layers: number | null;
-    actions: {
-      print_again: boolean;
-      rating: boolean;
-    };
   };
   controls: {
     temperatures: {
@@ -41,40 +61,42 @@ export interface Dashboard {
       aux_percent: number | null;
       chamber_percent: number | null;
     };
-    light: {
-      available: boolean;
-      on: boolean | null;
-    };
-    print: {
-      available: boolean;
-      speed_level: SpeedLevel | null;
-    };
-    motion: { available: boolean };
-    extruder: {
-      available: boolean;
-      nozzle_diameter: string | null;
-    };
+    light: { on: boolean | null };
+    print: { speed_level: SpeedLevel | null };
+    extruder: { nozzle_diameter: string | null };
   };
   filament: {
     ams: AmsState | null;
     external_spool: AmsTray | null;
-    library: {
-      available: boolean;
-      roll_count: number | null;
-    };
   };
   capabilities: {
     light_control: boolean;
     print_control: boolean;
     temperature_control: boolean;
     fan_control: boolean;
-    motion_control: boolean;
-    extruder_control: boolean;
-    print_again: boolean;
-    job_rating: boolean;
-    filament_library: boolean;
   };
 }
+
+export interface BambuAccount {
+  id: string;
+  account: string;
+  region: "global" | "china";
+  expires_at: string;
+  signing_expires_at: string | null;
+}
+
+export interface BambuDevice {
+  serial: string;
+  name: string;
+  model: string;
+  online: boolean;
+  added: boolean;
+}
+
+/** `flow` identifies a login that still needs a code. */
+export type BambuLogin =
+  | { result: "authenticated"; account_id: string }
+  | { result: "code_required" | "tfa_required"; flow: string };
 
 export type SpeedLevel = "silent" | "standard" | "sport" | "ludicrous";
 
@@ -85,28 +107,6 @@ export type PrinterFan = "part" | "aux" | "chamber";
 export interface Temperature {
   current: number | null;
   target: number | null;
-}
-
-export interface AuthStatus {
-  authenticated: boolean;
-  account: string | null;
-  device_id: string | null;
-  device_selected: boolean;
-  connected: boolean;
-  online: boolean;
-  /** A login step is awaiting a follow-up: "code", "tfa" or null. */
-  pending: "code" | "tfa" | null;
-}
-
-/** Outcome of a login step. `authenticated` means the token is stored. */
-export type LoginResult = "authenticated" | "code_required" | "tfa_required";
-
-export interface Device {
-  dev_id: string;
-  name: string;
-  online: boolean;
-  model: string;
-  selected: boolean;
 }
 
 export interface AmsState {

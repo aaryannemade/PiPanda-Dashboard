@@ -1,6 +1,6 @@
 import { For, Match, Show, Switch, createResource, createSignal, onCleanup, onMount } from "solid-js";
 import { Portal } from "solid-js/web";
-import { ApiError, fetchMakerworldModel, makerworldCoverUrl } from "../api";
+import { errorText, fetchMakerworldModel, makerworldCoverUrl } from "../api";
 import type { MakerworldModel } from "../types";
 import { Icon } from "./Icon";
 
@@ -8,12 +8,6 @@ interface ModelModalProps {
   /** The search hit that was tapped, shown immediately while detail loads. */
   model: MakerworldModel;
   onClose: () => void;
-}
-
-function errorText(error: unknown): string {
-  if (error instanceof ApiError) return error.message;
-  if (error instanceof Error) return error.message;
-  return "Could not reach MakerWorld";
 }
 
 /**

@@ -1,18 +1,8 @@
-import type { AuthStatus, Dashboard, Device, Heater, PrinterFan, HomeAssistantConfig, HomeAssistantEntities, HomeAssistantEntityState, HomeAssistantGroup, LoginResult, MakerworldDetail, MakerworldPage, PrintAction, SpeedLevel } from "./types";
+import { ClientResponseError, type SendOptions } from "pocketbase";
+import { pb } from "./pocketbase";
+import type { BambuAccount, BambuDevice, BambuLogin, Dashboard, Heater, HomeAssistantConfig, HomeAssistantEntities, HomeAssistantEntityState, HomeAssistantGroup, MakerworldDetail, MakerworldPage, PrintAction, PrinterFan, SpeedLevel } from "./types";
 
-const apiBase = (import.meta.env.VITE_API_BASE ?? "").replace(/\/$/, "");
-
-/**
- * Resolves a server-supplied API path (such as `job.thumbnail_url`) against the
- * configured base. Those paths are root-relative, which is correct behind the
- * Pi's nginx and through the Vite proxy, but wrong when the API lives on
- * another origin.
- */
-export function apiUrl(path: string): string {
-  return path.startsWith("/") ? `${apiBase}${path}` : path;
-}
-
-/** Carries the backend's machine-readable error code alongside its message. */
+/** Carries the backend's stable error code alongside its message. */
 export class ApiError extends Error {
   readonly code: string;
   readonly status: number;
@@ -25,204 +15,147 @@ export class ApiError extends Error {
   }
 }
 
-async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${apiBase}${path}`, {
-    ...init,
-    headers: {
-      Accept: "application/json",
-      ...init?.headers,
-    },
-  });
+/** Turns an SDK error into a message for people, including field errors. */
+export function toApiError(error: unknown): unknown {
+  if (!(error instanceof ClientResponseError) || error.isAbort) return error;
+  if (error.status === 0) return new ApiError("The dashboard server could not be reached", "unreachable", 0);
+  const data = error.response.data as Record<string, unknown> | undefined;
+  const code = typeof data?.code === "string" ? data.code : "http_error";
+  const field = Object.entries(data ?? {}).find(([, value]) => typeof (value as { message?: unknown })?.message === "string");
+  const message = field ? `${field[0]}: ${(field[1] as { message: string }).message}` : error.response.message;
+  return new ApiError(message || `Request failed (${error.status})`, code, error.status);
+}
 
-  if (!response.ok) {
-    let message = `${response.status} ${response.statusText}`;
-    let code = "http_error";
-    try {
-      const payload = (await response.json()) as { error?: { message?: string; code?: string } };
-      message = payload.error?.message ?? message;
-      code = payload.error?.code ?? code;
-    } catch {
-      // The status text remains the useful fallback for non-JSON proxy errors.
-    }
-    throw new ApiError(message, code, response.status);
+export function errorText(error: unknown): string {
+  const known = toApiError(error);
+  return known instanceof Error ? known.message : "Something went wrong";
+}
+
+async function request<T>(path: string, options: SendOptions = {}): Promise<T> {
+  try {
+    return await pb.send<T>(`/api/v1${path}`, { cache: "no-store", ...options });
+  } catch (error) {
+    throw toApiError(error);
   }
-
-  return (await response.json()) as T;
 }
 
-export function fetchDashboard(signal?: AbortSignal): Promise<Dashboard> {
-  return apiRequest<Dashboard>("/api/v1/dashboard", {
-    cache: "no-store",
-    signal,
-  });
+const post = <T>(path: string, body?: unknown, signal?: AbortSignal) =>
+  request<T>(path, { method: "POST", body: body as SendOptions["body"], signal });
+
+export function fetchHealth(): Promise<{ status: string; setup_required: boolean }> {
+  return request("/health");
 }
 
-export function setChamberLight(on: boolean, signal?: AbortSignal): Promise<{ accepted: boolean; mode: string }> {
-  return apiRequest("/api/v1/controls/light", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ on }),
-    signal,
-  });
+/** Sets the cookie that lets the camera frame and print images load. */
+export function openMediaSession(): Promise<{ expires_in: number }> {
+  return post("/media-session");
 }
 
-export function controlPrint(action: PrintAction, signal?: AbortSignal): Promise<{ accepted: boolean; action: PrintAction }> {
-  return apiRequest("/api/v1/controls/print", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action }),
-    signal,
-  });
-}
+// --- Printer --------------------------------------------------------------
 
-export function setPrintSpeed(level: SpeedLevel, signal?: AbortSignal): Promise<{ accepted: boolean; level: SpeedLevel }> {
-  return apiRequest("/api/v1/controls/speed", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ level }),
-    signal,
-  });
-}
+type Accepted = Promise<{ accepted: boolean }>;
 
-export function setPrinterTemperature(heater: Heater, target: number, signal?: AbortSignal): Promise<{ accepted: boolean }> {
-  return apiRequest("/api/v1/controls/temperature", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ heater, target }),
-    signal,
-  });
-}
+const printerPath = (id: string, action: string) => `/printers/${encodeURIComponent(id)}/${action}`;
 
-export function setPrinterFan(fan: PrinterFan, percent: number, signal?: AbortSignal): Promise<{ accepted: boolean }> {
-  return apiRequest("/api/v1/controls/fan", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ fan, percent }),
-    signal,
-  });
-}
-
-// --- Authentication -------------------------------------------------------
-
-export function fetchAuthStatus(signal?: AbortSignal): Promise<AuthStatus> {
-  return apiRequest<AuthStatus>("/api/v1/auth/status", { cache: "no-store", signal });
-}
-
-export interface LoginRequest {
-  account: string;
-  password?: string;
-  region?: "global" | "china";
-  /** Skip the password and use an emailed/texted code, for password-less accounts. */
-  code_login?: boolean;
-}
-
-export async function login(body: LoginRequest, signal?: AbortSignal): Promise<LoginResult> {
-  const { result } = await apiRequest<{ result: LoginResult }>("/api/v1/auth/login", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal,
-  });
-  return result;
-}
-
-export async function submitLoginCode(code: string, signal?: AbortSignal): Promise<LoginResult> {
-  const { result } = await apiRequest<{ result: LoginResult }>("/api/v1/auth/code", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ code }),
-    signal,
-  });
-  return result;
-}
-
-export async function submitTfaCode(code: string, signal?: AbortSignal): Promise<LoginResult> {
-  const { result } = await apiRequest<{ result: LoginResult }>("/api/v1/auth/tfa", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ code }),
-    signal,
-  });
-  return result;
-}
-
-export async function fetchDevices(signal?: AbortSignal): Promise<Device[]> {
-  const { devices } = await apiRequest<{ devices: Device[] }>("/api/v1/auth/devices", {
-    cache: "no-store",
-    signal,
-  });
-  return devices;
-}
-
-export function selectDevice(deviceId: string, signal?: AbortSignal): Promise<{ selected: boolean }> {
-  return apiRequest("/api/v1/auth/select", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ device_id: deviceId }),
-    signal,
-  });
-}
-
-export function logout(signal?: AbortSignal): Promise<{ logged_out: boolean }> {
-  return apiRequest("/api/v1/auth/logout", { method: "POST", signal });
-}
-
-export function fetchHomeAssistant(signal?: AbortSignal): Promise<HomeAssistantConfig> {
-  return apiRequest<HomeAssistantConfig>("/api/v1/integrations/homeassistant", {
-    cache: "no-store",
-    signal,
-  });
+export function fetchDashboard(id: string): Promise<Dashboard> {
+  return request(printerPath(id, "dashboard"));
 }
 
 /**
- * Saves the integration. The backend probes the connection before storing, so a
- * resolved promise means the token and URL actually work.
- *
- * Omit `token` to keep the stored one; it is required only the first time.
+ * Follows a printer live. The current state arrives right after subscribing,
+ * and again after every reconnect.
  */
-export function saveHomeAssistant(
-  config: { base_url: string; token?: string; entities: HomeAssistantEntities },
-  signal?: AbortSignal,
-): Promise<{ saved: boolean }> {
-  return apiRequest("/api/v1/integrations/homeassistant", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(config),
-    signal,
-  });
+export function followPrinter(id: string, onUpdate: (data: Dashboard) => void): Promise<() => Promise<void>> {
+  return pb.realtime.subscribe(`live/${id}`, onUpdate);
 }
 
-export function testHomeAssistant(signal?: AbortSignal): Promise<{ ok: boolean }> {
-  return apiRequest("/api/v1/integrations/homeassistant/test", { method: "POST", signal });
+export function setChamberLight(id: string, on: boolean, signal?: AbortSignal): Accepted {
+  return post(printerPath(id, "light"), { mode: on ? "on" : "off" }, signal);
 }
 
-export function disconnectHomeAssistant(signal?: AbortSignal): Promise<{ disconnected: boolean }> {
-  return apiRequest("/api/v1/integrations/homeassistant/disconnect", { method: "POST", signal });
+export function controlPrint(id: string, action: PrintAction): Accepted {
+  return post(printerPath(id, "print"), { action });
 }
 
-export async function fetchHomeAssistantEntities(signal?: AbortSignal): Promise<HomeAssistantEntityState[]> {
-  const { entities } = await apiRequest<{ entities: HomeAssistantEntityState[] }>(
-    "/api/v1/integrations/homeassistant/entities",
-    { cache: "no-store", signal },
-  );
-  return entities;
+export function setPrintSpeed(id: string, level: SpeedLevel): Accepted {
+  return post(printerPath(id, "speed"), { level });
 }
 
-export function controlHomeAssistantEntity(
-  command: {
-    group: Exclude<HomeAssistantGroup, "temperature">;
-    entity_id: string;
-    on?: boolean;
-    percentage?: number;
-  },
-  signal?: AbortSignal,
-): Promise<{ accepted: boolean }> {
-  return apiRequest("/api/v1/integrations/homeassistant/control", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(command),
-    signal,
-  });
+export function setPrinterTemperature(id: string, heater: Heater, target: number, signal?: AbortSignal): Accepted {
+  return post(printerPath(id, "temperature"), { heater, target }, signal);
+}
+
+export function setPrinterFan(id: string, fan: PrinterFan, percent: number, signal?: AbortSignal): Accepted {
+  return post(printerPath(id, "fan"), { fan, percent }, signal);
+}
+
+// --- Bambu Lab accounts ---------------------------------------------------
+
+export interface BambuCredentials {
+  account: string;
+  password?: string;
+  region: "global" | "china";
+  /** For accounts without a password: send a code instead. */
+  code_login: boolean;
+}
+
+export function bambuLogin(body: BambuCredentials): Promise<BambuLogin> {
+  return post("/bambu/login", body);
+}
+
+export function bambuVerify(flow: string, code: string): Promise<BambuLogin> {
+  return post("/bambu/verify", { flow, code });
+}
+
+export async function fetchBambuAccounts(): Promise<BambuAccount[]> {
+  return (await request<{ accounts: BambuAccount[] }>("/bambu/accounts")).accounts;
+}
+
+export async function fetchBambuDevices(account: string): Promise<BambuDevice[]> {
+  return (await request<{ devices: BambuDevice[] }>(`/bambu/accounts/${account}/devices`)).devices;
+}
+
+export function addPrinter(account: string, serial: string): Promise<{ id: string }> {
+  return post(`/bambu/accounts/${account}/printers`, { serial });
+}
+
+export function renewSigning(account: string): Promise<{ expires_at: string }> {
+  return post(`/bambu/accounts/${account}/signing`);
+}
+
+// --- Home Assistant -------------------------------------------------------
+
+export function fetchHomeAssistant(): Promise<HomeAssistantConfig> {
+  return request("/homeassistant");
+}
+
+/**
+ * The backend checks the connection before it stores anything. Leave `token`
+ * out to keep the stored one; a new address needs it again.
+ */
+export function saveHomeAssistant(config: { base_url: string; token?: string; entities: HomeAssistantEntities }): Promise<HomeAssistantConfig> {
+  return request("/homeassistant", { method: "PUT", body: config });
+}
+
+export function testHomeAssistant(): Promise<{ ok: boolean }> {
+  return post("/homeassistant/test");
+}
+
+export function disconnectHomeAssistant(): Promise<unknown> {
+  return request("/homeassistant", { method: "DELETE" });
+}
+
+export async function fetchHomeAssistantEntities(): Promise<HomeAssistantEntityState[]> {
+  return (await request<{ entities: HomeAssistantEntityState[] }>("/homeassistant/entities")).entities;
+}
+
+export function controlHomeAssistantEntity(command: {
+  group: Exclude<HomeAssistantGroup, "temperature">;
+  entity_id: string;
+  on?: boolean;
+  percentage?: number;
+}): Accepted {
+  return post("/homeassistant/control", command);
 }
 
 // --- MakerWorld -----------------------------------------------------------
@@ -230,13 +163,7 @@ export function controlHomeAssistantEntity(
 /** How many models one page requests. The backend caps this at 48. */
 export const MAKERWORLD_PAGE_SIZE = 24;
 
-/**
- * Browses MakerWorld. An empty `keyword` returns the newest-first feed rather
- * than searching.
- *
- * This goes through the backend because makerworld.com sends no
- * `Access-Control-Allow-Origin`, so the browser cannot call it directly.
- */
+/** An empty `keyword` returns the newest models instead of searching. */
 export function fetchMakerworldModels(
   params: { keyword?: string; offset?: number; limit?: number },
   signal?: AbortSignal,
@@ -245,29 +172,16 @@ export function fetchMakerworldModels(
   if (params.keyword) query.set("keyword", params.keyword);
   if (params.offset) query.set("offset", String(params.offset));
   query.set("limit", String(params.limit ?? MAKERWORLD_PAGE_SIZE));
-  return apiRequest<MakerworldPage>(`/api/v1/makerworld/models?${query}`, {
-    cache: "no-store",
-    signal,
-  });
+  return request(`/makerworld/models?${query}`, { signal });
 }
 
-export function fetchMakerworldModel(id: number, signal?: AbortSignal): Promise<MakerworldDetail> {
-  return apiRequest<MakerworldDetail>(`/api/v1/makerworld/model?id=${id}`, {
-    cache: "no-store",
-    signal,
-  });
+export function fetchMakerworldModel(id: number): Promise<MakerworldDetail> {
+  return request(`/makerworld/models/${id}`);
 }
 
 /**
- * Sizes a MakerWorld cover at the CDN instead of in the browser.
- *
- * These images are unprocessed uploads: a single cover is routinely 3 MB, and a
- * grid of them would be tens of megabytes over the Pi's wifi. The CDN's resize
- * parameter also converts to WebP, which takes that same cover to about 6 KB.
- *
- * Covers are the one thing the frontend fetches cross-origin. An `<img>` needs
- * no CORS, and proxying them would mean caching megabytes per scroll in the
- * backend's memory.
+ * Sizes a MakerWorld cover at the CDN instead of in the browser. A cover is
+ * often 3 MB as uploaded; the resized WebP is about 6 KB.
  */
 export function makerworldCoverUrl(cover: string, width: number): string {
   if (!cover) return "";

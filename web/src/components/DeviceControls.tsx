@@ -6,6 +6,7 @@ import { PrintControls, type PrintCommand } from "./PrintControls";
 import { PrinterControlsModal, type PrinterControlGroup } from "./PrinterControlsModal";
 
 interface DeviceControlsProps {
+  printerId: string;
   controls: Dashboard["controls"];
   printState: string | null;
   printControlAvailable: boolean;
@@ -109,7 +110,7 @@ export function DeviceControls(props: DeviceControlsProps) {
         <div><Icon name="fan" size={20} /><span>Chamber</span><strong>{measurement(props.controls.fans.chamber_percent, "%")}</strong></div>
       </div>
       <Show when={popup()} keyed>{(group) => (
-        <PrinterControlsModal group={group} controls={props.controls}
+        <PrinterControlsModal printerId={props.printerId} group={group} controls={props.controls}
           available={group === "temperature" ? props.temperatureControlAvailable : props.fanControlAvailable}
           onClose={() => setPopup(undefined)}
           onOpenHomeAssistant={() => {
