@@ -1,0 +1,14 @@
+.git
+.state
+.devenv*
+.direnv
+/dist
+/release
+**/*.secret
+**/node_modules
+web/dist/*
+!web/dist/.gitkeep
+# Changes to these need no new checks.
+**/*.md
+docs
+.forgejo

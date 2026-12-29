@@ -22,8 +22,9 @@ environment also sets `CGO_ENABLED=0` and `PIPANDA_STATE_DIR=$PWD/.state`.
 | Browser test | `just web-e2e`; `web/e2e/run.sh DIR` also saves screenshots |
 | Frontend dependencies | `just install` (bun only, never npm/pnpm/yarn) |
 
-`.forgejo/workflows/pi-release.yml` repeats these checks inline, except for the
-browser test. Keep the two in sync.
+`deploy/pi-os/release.Dockerfile` repeats these checks for releases, except for the
+browser test. Keep the two in sync. `.forgejo/workflows/pi-release.yml` runs it on
+the runner's shared BuildKit, which caches modules and compiled packages.
 
 ## Layout
 

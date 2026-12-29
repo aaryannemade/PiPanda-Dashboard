@@ -21,15 +21,14 @@ jobs:
   release:
     name: Build Pi OS release
     runs-on: ubuntu-latest
-    env:
-      GO2RTC_VERSION: 1.9.14
-      GO2RTC_ARM64_SHA256: 359fabade8a7a51e81a55fe6df6b0ef81764a5e1d63179577534eaaa71904b50
 
     steps:
       - name: Check out repository
         uses: https://data.forgejo.org/actions/checkout@v4
         with:
+          # The changelog needs the history.
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Validate version
         shell: bash
@@ -46,71 +45,23 @@ jobs:
           {
             echo "VERSION=$version"
             echo "RELEASE_TAG=v$version"
-            echo "INSTALLER=pipanda-$version-aarch64.run"
           } >>"$FORGEJO_ENV"
 
-      - name: Set up Go
-        uses: https://github.com/actions/setup-go@v5
+      # The runner's shared BuildKit daemon keeps layers and caches between jobs.
+      - name: Connect to BuildKit
+        uses: https://github.com/docker/setup-buildx-action@v3
         with:
-          go-version-file: go.mod
-          # GitHub's cache service is not available on Forgejo.
-          cache: false
+          driver: remote
+          endpoint: unix:///run/buildkit/buildkitd.sock
 
-      - name: Set up Bun
-        uses: https://github.com/oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.3.13
-          no-cache: true
-
-      - name: Install frontend dependencies
-        run: bun install --cwd web --frozen-lockfile
-
-      - name: Install runner dependencies
+      # A failing check fails the build, before anything is published.
+      - name: Check and build
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends \
-            curl jq shellcheck
-
-      - name: Verify source
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -z "$(gofmt -l $(git ls-files '*.go') | tee /dev/stderr)"
-          go vet ./...
-          go test ./...
-          bun run --cwd web check
-          scripts=(deploy/pi-os/*.sh deploy/pi-os/pipanda-camera-source deploy/pi-os/pipanda-camera-test deploy/pi-os/pipanda.bash-completion deploy/pi-os/tests/*.sh web/e2e/run.sh)
-          for script in "${scripts[@]}"; do bash -n "$script"; done
-          shellcheck "${scripts[@]}"
-          bash deploy/pi-os/tests/run.sh
-
-      - name: Build frontend
-        run: bun run --cwd web build
-
-      - name: Build the static ARM64 binary
-        shell: bash
-        env:
-          GOOS: linux
-          GOARCH: arm64
-          CGO_ENABLED: "0"
-        run: |
-          set -euo pipefail
-          mkdir -p dist
-          go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o dist/pipanda .
-          # An empty web/dist builds without an error.
-          grep -q '/assets/index-' dist/pipanda
-
-      - name: Download verified go2rtc
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p release
-          url="https://github.com/AlexxIT/go2rtc/releases/download/v${GO2RTC_VERSION}/go2rtc_linux_arm64"
-          curl --fail --location --proto '=https' --tlsv1.2 --output release/go2rtc "$url"
-          printf '%s  %s\n' "$GO2RTC_ARM64_SHA256" release/go2rtc | sha256sum --check
-          chmod 0755 release/go2rtc
+          docker buildx build --progress plain --file deploy/pi-os/release.Dockerfile \
+            --build-arg "VERSION=$VERSION" --output type=local,dest=release .
+          (cd release && sha256sum --check ./*.sha256)
 
       - name: Generate changelog
         shell: bash
@@ -131,53 +82,6 @@ jobs:
             fi
             echo
           } >"release/pipanda-$VERSION-CHANGELOG.md"
-
-      - name: Build self-extracting installer
-        shell: bash
-        run: |
-          set -euo pipefail
-          bash deploy/pi-os/make-installer.sh \
-            "$VERSION" \
-            dist/pipanda \
-            release/go2rtc \
-            "release/$INSTALLER"
-          (cd release && sha256sum "$INSTALLER" >"$INSTALLER.sha256")
-
-      - name: Prepare latest download aliases
-        shell: bash
-        run: |
-          set -euo pipefail
-          cp "release/$INSTALLER" release/pipanda-latest-aarch64.run
-          (cd release && sha256sum pipanda-latest-aarch64.run >pipanda-latest-aarch64.run.sha256)
-          cp deploy/pi-os/bootstrap.sh release/install.sh
-
-      - name: Smoke-test installer payload
-        shell: bash
-        run: |
-          set -euo pipefail
-          cmp "release/$INSTALLER" release/pipanda-latest-aarch64.run
-          (cd release && sha256sum --check "$INSTALLER.sha256" && sha256sum --check pipanda-latest-aarch64.run.sha256)
-          mkdir -p release/extracted release/staged
-          release/pipanda-latest-aarch64.run --extract release/extracted
-          bash release/extracted/install.sh --root "$(pwd)/release/staged"
-          test -x release/staged/usr/local/bin/pipanda
-          test -x release/staged/usr/local/bin/pipanda-update
-          test -f release/staged/etc/systemd/system/pipanda.service
-          rm -rf release/extracted release/staged release/go2rtc
-
-      - name: Upload workflow artifact
-        # The upstream v4 artifact protocol is not compatible with Forgejo.
-        uses: https://data.forgejo.org/actions/upload-artifact@v3
-        with:
-          name: pipanda-${{ env.VERSION }}-aarch64
-          path: |
-            release/${{ env.INSTALLER }}
-            release/${{ env.INSTALLER }}.sha256
-            release/pipanda-latest-aarch64.run
-            release/pipanda-latest-aarch64.run.sha256
-            release/install.sh
-            release/pipanda-${{ env.VERSION }}-CHANGELOG.md
-          if-no-files-found: error
 
       - name: Publish Forgejo Release
         uses: https://data.forgejo.org/actions/forgejo-release@98265452477dafb3f0f27ba9c462c90b18cb44fd # v2.13.4
