@@ -40,9 +40,10 @@ func contains(t *testing.T, path string, want, got any) {
 	}
 }
 
-// The reference file was produced by the Zig backend this package replaces.
-func TestMatchesZig(t *testing.T) {
-	raw, err := os.ReadFile("../testdata/zig-reference.json")
+// The reference file was produced by an earlier backend that worked with the real
+// printer.
+func TestMatchesReference(t *testing.T) {
+	raw, err := os.ReadFile("../testdata/reference.json")
 	if err != nil {
 		t.Fatal(err)
 	}

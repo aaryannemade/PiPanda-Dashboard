@@ -58,8 +58,8 @@ route only for live state, commands, or something that needs a secret.
   processor and leaves marks on the print. It is sent once per connection and at
   most every five minutes.
 - **Signed bytes are the sent bytes.** Never re-encode a signed command, and never
-  let Go escape HTML in it. `testdata/zig-reference.json` holds output of the
-  earlier Zig backend, which worked with the real printer.
+  let Go escape HTML in it. `testdata/reference.json` holds output that
+  worked with the real printer.
 - **A timed-out command is never retried.** The printer may have carried it out.
 - **`cloud` pretends to be Orca Slicer** to get past Cloudflare, and the
   certificate service expects Bambu Handy's headers. Do not tidy them away.

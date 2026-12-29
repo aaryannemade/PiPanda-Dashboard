@@ -23,8 +23,8 @@ const (
 	fakeCRL  = "-----BEGIN X509 CRL-----\nx\n-----END X509 CRL-----\n"
 )
 
-func TestMatchesZig(t *testing.T) {
-	raw, err := os.ReadFile("../testdata/zig-reference.json")
+func TestMatchesReference(t *testing.T) {
+	raw, err := os.ReadFile("../testdata/reference.json")
 	if err != nil {
 		t.Fatal(err)
 	}
