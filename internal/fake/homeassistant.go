@@ -6,9 +6,13 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"time"
 )
 
-const HomeAssistantToken = "ha-token"
+const (
+	HomeAssistantToken = "ha-token"
+	HomeAssistantDelay = 700 * time.Millisecond
+)
 
 // HomeAssistant simulates an instance with one light, one fan and one sensor.
 type HomeAssistant struct {
@@ -51,18 +55,31 @@ func (h *HomeAssistant) serve(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		entity["state"] = "on"
-		if strings.HasSuffix(service, "turn_off") {
-			entity["state"] = "off"
-		}
-		attributes := entity["attributes"].(map[string]any)
-		if v, ok := body["brightness_pct"].(float64); ok {
-			attributes["brightness"] = v * 255 / 100
-		}
-		if v, ok := body["percentage"]; ok {
-			attributes["percentage"] = v
-		}
+		// Like most real devices, this one reports back after the reply.
+		time.AfterFunc(HomeAssistantDelay, func() {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			entity["state"] = "on"
+			if strings.HasSuffix(service, "turn_off") {
+				entity["state"] = "off"
+			}
+			attributes := entity["attributes"].(map[string]any)
+			if v, ok := body["brightness_pct"].(float64); ok {
+				attributes["brightness"] = v * 255 / 100
+			}
+			if v, ok := body["percentage"]; ok {
+				attributes["percentage"] = v
+			}
+		})
 		_, _ = w.Write([]byte("[]"))
+		return
+	}
+	if id, ok := strings.CutPrefix(path, "states/"); ok {
+		if h.state[id] == nil {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"entity_id": id, "state": h.state[id]["state"], "attributes": h.state[id]["attributes"]})
 		return
 	}
 	if path == "states" {

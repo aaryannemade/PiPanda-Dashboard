@@ -24,11 +24,17 @@ function displayReading(entity: HomeAssistantEntityState): string {
   return `${entity.state}${entity.unit ? ` ${entity.unit}` : ""}`;
 }
 
+interface EntityCommand {
+  on: boolean;
+  percentage?: number;
+}
+
 interface ControllableEntityProps {
   entity: HomeAssistantEntityState;
   group: "light" | "fan";
-  busy: boolean;
-  onCommand: (command: { on?: boolean; percentage?: number }) => void;
+  /** The command under way. Its result is shown until the real state is known. */
+  pending: EntityCommand | undefined;
+  onCommand: (command: EntityCommand) => void;
 }
 
 function ControllableEntity(props: ControllableEntityProps) {
@@ -36,6 +42,7 @@ function ControllableEntity(props: ControllableEntityProps) {
     props.group === "light" ? (props.entity.brightness_percent ?? 100) : (props.entity.percentage ?? 100);
   // Follows the slider until the next state from Home Assistant.
   const [level, setLevel] = createSignal(currentPercentage);
+  const on = () => props.pending?.on ?? Boolean(props.entity.on);
   const supportsPercentage = () =>
     props.group === "light" ? props.entity.supports_brightness : props.entity.supports_percentage;
 
@@ -50,12 +57,12 @@ function ControllableEntity(props: ControllableEntityProps) {
           <span>{props.entity.entity_id}</span>
         </div>
         <button
-          class={["switch", { enabled: Boolean(props.entity.on), pending: props.busy }]}
+          class={["switch", { enabled: on(), pending: props.pending != null }]}
           type="button"
           role="switch"
-          aria-checked={props.entity.on ? "true" : "false"}
+          aria-checked={on() ? "true" : "false"}
           aria-label={props.entity.name}
-          disabled={!props.entity.available || props.busy}
+          disabled={!props.entity.available || props.pending != null}
           onClick={() => props.onCommand({ on: !props.entity.on })}
         ><span /></button>
       </div>
@@ -68,7 +75,7 @@ function ControllableEntity(props: ControllableEntityProps) {
             min="1"
             max="100"
             value={level()}
-            disabled={!props.entity.available || props.busy}
+            disabled={!props.entity.available || props.pending != null}
             aria-label={`${props.entity.name} ${props.group === "light" ? "brightness" : "speed"}`}
             onInput={(event) => setLevel(Number(event.currentTarget.value))}
             onChange={(event) => props.onCommand({ on: true, percentage: Number(event.currentTarget.value) })}
@@ -84,7 +91,7 @@ export function HomeAssistantModal(props: HomeAssistantModalProps) {
   const states = createMemo(() => fetchHomeAssistantEntities());
   // Solid shows a plain signal set along with a refresh only once that is done.
   const [refreshing, setRefreshing] = createOptimistic(false);
-  const [busyEntity, setBusyEntity] = createSignal<string>();
+  const [pending, setPending] = createSignal<EntityCommand & { id: string }>();
   const [commandError, setCommandError] = createSignal<string>();
   let closeButton: HTMLButtonElement | undefined;
 
@@ -136,9 +143,9 @@ export function HomeAssistantModal(props: HomeAssistantModalProps) {
   // The list shows its own errors.
   const reload = () => refreshStates().catch(() => undefined);
 
-  const command = async (entity: HomeAssistantEntityState, values: { on?: boolean; percentage?: number }) => {
-    if (props.group === "temperature" || busyEntity()) return;
-    setBusyEntity(entity.entity_id);
+  const command = async (entity: HomeAssistantEntityState, values: EntityCommand) => {
+    if (props.group === "temperature" || pending()) return;
+    setPending({ id: entity.entity_id, ...values });
     setCommandError(undefined);
     try {
       await controlHomeAssistantEntity({
@@ -150,7 +157,7 @@ export function HomeAssistantModal(props: HomeAssistantModalProps) {
     } catch (error) {
       setCommandError(errorText(error));
     } finally {
-      setBusyEntity(undefined);
+      setPending(undefined);
     }
   };
 
@@ -209,7 +216,7 @@ export function HomeAssistantModal(props: HomeAssistantModalProps) {
                         <ControllableEntity
                           entity={entity()}
                           group={props.group as "light" | "fan"}
-                          busy={busyEntity() === entity().entity_id}
+                          pending={pending()?.id === entity().entity_id ? pending() : undefined}
                           onCommand={(values) => void command(entity(), values)}
                         />
                       )}

@@ -219,10 +219,17 @@ try {
   const lamp = page.getByRole("switch", { name: "Desk lamp" });
   const lampWas = await lamp.getAttribute("aria-checked");
   await lamp.click();
+  // The lamp reports back late. The switch must show the change at once and keep it.
+  await page.waitForTimeout(150);
+  assert.notEqual(await lamp.getAttribute("aria-checked"), lampWas, "the switch waits for the lamp");
   await page.waitForFunction((was) => {
     const el = document.querySelector('[aria-label="Desk lamp"]');
     return el && el.getAttribute("aria-checked") !== was && !el.disabled;
   }, lampWas);
+  const level = page.getByRole("slider", { name: "Desk lamp brightness" });
+  await level.fill("40");
+  await page.waitForFunction(() => document.querySelector(".ha-level-control input")?.disabled === false);
+  assert.equal(await level.inputValue(), "40");
   await page.keyboard.press("Escape");
   const member = await create("users", { email: "member@example.com", password: "password456", passwordConfirm: "password456", role: "member" });
 

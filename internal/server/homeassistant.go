@@ -1,8 +1,10 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"ganigeorgiev.com/pocketbase/ozzo-validation/v4"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
@@ -109,12 +111,16 @@ func (s *Server) haStates(e *core.RequestEvent) error {
 	})
 }
 
+// haAwait is how long a device may take to report its new state.
+const haAwait = 5 * time.Second
+
 func (s *Server) haControl(e *core.RequestEvent) error {
 	var command homeassistant.Command
 	if err := decode(e, &command, "a group, an entity_id, and an on or percentage value"); err != nil {
 		return err
 	}
-	return s.withHA(e, func() error {
+	var client *homeassistant.Client
+	err := s.withHA(e, func() error {
 		ha, err := s.store.HomeAssistant()
 		if err != nil {
 			return haError(err)
@@ -124,9 +130,18 @@ func (s *Server) haControl(e *core.RequestEvent) error {
 		} else if err != nil {
 			return haError(err)
 		}
-		if err := homeassistant.New(ha.BaseURL, ha.Token).Control(e.Request.Context(), command); err != nil {
+		client = homeassistant.New(ha.BaseURL, ha.Token)
+		if err := client.Control(e.Request.Context(), command); err != nil {
 			return haError(err)
 		}
-		return e.JSON(http.StatusAccepted, result{"accepted": true})
+		return nil
 	})
+	if err != nil || client == nil {
+		return err
+	}
+	// Outside the slot, so that a slow lamp does not hold up the other ones.
+	ctx, cancel := context.WithTimeout(e.Request.Context(), haAwait)
+	defer cancel()
+	client.Await(ctx, command)
+	return e.JSON(http.StatusAccepted, result{"accepted": true})
 }

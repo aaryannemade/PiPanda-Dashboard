@@ -824,7 +824,7 @@ func TestHomeAssistant(t *testing.T) {
 	}
 	e.member.want(202, "POST", path+"/control", object{"group": "light", "entity_id": "light.desk", "on": true, "percentage": 40})
 	if ha.State("light.desk") != "on" {
-		t.Error("the light stayed off")
+		t.Error("the reply came before the light was on")
 	}
 	for code, body := range map[string]object{
 		"entity_not_configured": {"group": "light", "entity_id": "lock.front", "on": true},

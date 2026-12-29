@@ -313,6 +313,49 @@ func (cmd Command) Validate(entities Entities) error {
 	return nil
 }
 
+const awaitInterval = 200 * time.Millisecond
+
+// Await returns once the entity reports what the command asked for, or when ctx
+// ends. Home Assistant accepts a command before the device has carried it out,
+// so a state read right after Control is often still the old one.
+func (c *Client) Await(ctx context.Context, cmd Command) {
+	for {
+		status, body, err := c.send(ctx, http.MethodGet, "/api/states/"+url.PathEscape(cmd.EntityID), nil, 256<<10)
+		var raw rawState
+		if err != nil || status != http.StatusOK || json.Unmarshal(body, &raw) != nil || cmd.appliedTo(raw) {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(awaitInterval):
+		}
+	}
+}
+
+func (cmd Command) appliedTo(raw rawState) bool {
+	on := raw.State == "on"
+	if cmd.On != nil && !*cmd.On {
+		return !on
+	}
+	if cmd.Percentage == nil {
+		return on
+	}
+	if *cmd.Percentage == 0 {
+		return !on
+	}
+	state, tolerance := project(cmd.EntityID, cmd.Group, &raw), 2.0
+	level := state.BrightnessPercent
+	if cmd.Group == Fan {
+		level = state.Percentage
+		// A fan with three speeds turns 50% into 66%.
+		if step := raw.Attributes.number("percentage_step"); step != nil {
+			tolerance += *step
+		}
+	}
+	return on && level != nil && math.Abs(float64(*level-*cmd.Percentage)) <= tolerance
+}
+
 // Control runs a validated command.
 func (c *Client) Control(ctx context.Context, cmd Command) error {
 	domain, _, _ := strings.Cut(cmd.EntityID, ".")

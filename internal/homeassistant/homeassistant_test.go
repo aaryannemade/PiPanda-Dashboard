@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"git.hellish.dev/adg/pipanda-dashboard/internal/fetch"
 )
 
 func TestNormalizeURL(t *testing.T) {
@@ -94,6 +96,31 @@ func TestStates(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+func TestCommandApplied(t *testing.T) {
+	light := func(state string, brightness any) rawState {
+		return rawState{State: fetch.Text(state), Attributes: attributes{"brightness": brightness}}
+	}
+	fan := rawState{State: "on", Attributes: attributes{"percentage": 66.0, "percentage_step": 33.3}}
+	for name, c := range map[string]struct {
+		command Command
+		state   rawState
+		want    bool
+	}{
+		"still off":       {Command{Light, "light.a", ptr(true), nil}, light("off", nil), false},
+		"on":              {Command{Light, "light.a", ptr(true), nil}, light("on", 3.0), true},
+		"still on":        {Command{Light, "light.a", ptr(false), nil}, light("on", 3.0), false},
+		"off":             {Command{Light, "light.a", ptr(false), nil}, light("off", nil), true},
+		"still dimming":   {Command{Light, "light.a", ptr(true), ptr(40)}, light("on", 255.0), false},
+		"dimmed":          {Command{Light, "light.a", ptr(true), ptr(40)}, light("on", 102.0), true},
+		"nearest speed":   {Command{Fan, "fan.a", ptr(true), ptr(50)}, fan, true},
+		"different speed": {Command{Fan, "fan.a", ptr(true), ptr(10)}, fan, false},
+	} {
+		if got := c.command.appliedTo(c.state); got != c.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}
 
 func TestCommands(t *testing.T) {
 	entities := Entities{Light: []string{"light.a", "switch.b"}, Temperature: []string{"sensor.c"}, Fan: []string{"fan.d"}}
