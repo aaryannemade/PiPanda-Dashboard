@@ -1,0 +1,173 @@
+// Drives the built app in Chromium against cmd/simulator.
+// Usage: bun e2e/dashboard.mjs URL HOME_ASSISTANT_URL [SCREENSHOT_DIR]
+import assert from "node:assert/strict";
+import { chromium } from "playwright-core";
+
+const [url, homeAssistant, screenshots] = process.argv.slice(2);
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || Bun.which("chromium") });
+const problems = [];
+
+async function open(options) {
+  const context = await browser.newContext(options);
+  const page = await context.newPage();
+  page.setDefaultTimeout(15_000);
+  page.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
+  page.on("console", (message) => {
+    // Failed requests are checked through the UI.
+    if (message.type() === "error" && !message.text().startsWith("Failed to load resource")) problems.push(message.text());
+  });
+  await page.goto(url);
+  return page;
+}
+
+async function signIn(page, email, password) {
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+}
+
+async function superuserToken() {
+  const response = await fetch(`${url}/api/collections/_superusers/auth-with-password`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ identity: "admin@example.com", password: "password123" }),
+  });
+  return (await response.json()).token;
+}
+
+const shot = async (page, name) => screenshots && page.screenshot({ path: `${screenshots}/${name}.png`, fullPage: true });
+const nav = (page, name) => page.getByRole("navigation").getByRole("button", { name }).click();
+const card = (page, name) => page.getByRole("region", { name, exact: true });
+const step = (name) => console.log(`- ${name}`);
+
+try {
+  step("sign-in");
+  const page = await open({ viewport: { width: 1280, height: 900 } });
+  await signIn(page, "admin@example.com", "wrong-password");
+  await page.getByRole("alert").waitFor();
+  await shot(page, "sign-in");
+  await signIn(page, "admin@example.com", "password123");
+  await page.getByText("No printer yet").waitFor();
+  await page.getByRole("button", { name: "Open Settings" }).click();
+
+  step("Bambu login with an emailed code");
+  const bambu = card(page, "Bambu Lab");
+  await bambu.getByLabel("Bambu Lab email or phone number").fill("code@example.com");
+  await bambu.getByLabel("Bambu Lab password").fill("bambu-password");
+  await bambu.getByRole("button", { name: "Sign in to Bambu Lab" }).click();
+  await bambu.getByLabel("Verification code").fill("000000");
+  await bambu.getByRole("button", { name: "Verify" }).click();
+  await bambu.getByRole("alert").waitFor();
+  await bambu.getByLabel("Verification code").fill("123456");
+  await bambu.getByRole("button", { name: "Verify" }).click();
+  await bambu.getByRole("button", { name: /Workshop/ }).click();
+  await bambu.getByRole("button", { name: /Workshop.*Added/ }).waitFor();
+  await bambu.getByRole("button", { name: /Office/ }).click();
+  await bambu.getByRole("button", { name: /Office.*Added/ }).waitFor();
+
+  step("live updates without polling");
+  let dashboardRequests = 0;
+  page.on("request", (request) => { if (request.url().endsWith("/dashboard")) dashboardRequests++; });
+  await nav(page, "Devices");
+  await page.getByRole("heading", { name: "Workshop" }).waitFor();
+  await page.getByText("Online", { exact: true }).waitFor();
+  const progress = page.getByRole("progressbar", { name: "Print progress" });
+  const value = async () => Number(await progress.getAttribute("aria-valuenow"));
+  await page.getByText("Printing", { exact: true }).waitFor();
+  const before = await value();
+  await page.waitForFunction((old) => Number(document.querySelector('[role="progressbar"]').getAttribute("aria-valuenow")) !== old, before);
+  await page.waitForTimeout(3000);
+  assert.equal(dashboardRequests, 1, "the dashboard is loaded once, then pushed");
+
+  step("camera and print image");
+  await page.frameLocator("iframe").getByText("Simulated camera").waitFor();
+  await page.waitForFunction(() => document.querySelector('img[alt="Print preview"]')?.naturalWidth > 0);
+
+  step("light and print controls");
+  const light = page.getByRole("switch", { name: "Chamber light" });
+  await light.click();
+  await page.waitForFunction(() => {
+    const el = document.querySelector('[aria-label="Chamber light"]');
+    return el.getAttribute("aria-checked") === "true" && !el.disabled;
+  });
+  await page.getByRole("button", { name: "Pause print" }).click();
+  await page.getByText("Paused", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Resume print" }).click();
+  await page.getByText("Printing", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("alert").count(), 0);
+  await shot(page, "dashboard");
+
+  step("printer selector");
+  await page.getByLabel("Printer", { exact: true }).selectOption({ label: "Office" });
+  await page.getByRole("heading", { name: "Office" }).waitFor();
+  await page.getByText("Ready", { exact: true }).waitFor();
+  await page.reload();
+  await page.getByRole("heading", { name: "Office" }).waitFor();
+
+  step("printer settings");
+  await nav(page, "Settings");
+  const printers = card(page, "Printers");
+  await printers.getByText("Office").click();
+  const form = printers.locator("details[open]");
+  await form.getByLabel("Connection").selectOption("lan");
+  await form.getByLabel("Printer address").fill("not a host/");
+  await form.getByRole("button", { name: "Save" }).click();
+  await form.getByRole("alert").waitFor();
+  await form.getByLabel("Connection").selectOption("cloud");
+  await form.getByLabel("Name").fill("Garage");
+  await form.getByRole("button", { name: "Save" }).click();
+  await form.getByText("Saved.").waitFor();
+  await printers.locator("summary", { hasText: "Garage" }).waitFor();
+
+  step("Home Assistant and users from PocketBase");
+  await card(page, "Users and Home Assistant").getByRole("link", { name: "Open PocketBase" }).waitFor();
+  await shot(page, "settings");
+  const token = await superuserToken();
+  const create = async (collection, data) => {
+    const response = await page.request.post(`${url}/api/collections/${collection}/records`, { headers: { Authorization: token }, data });
+    assert.equal(response.status(), 200, await response.text());
+    return (await response.json()).id;
+  };
+  await nav(page, "Devices");
+  const lights = page.locator(".light-card .card-open-button");
+  await lights.click();
+  await page.getByRole("dialog").getByText("Home Assistant is not set up yet", { exact: false }).waitFor();
+  await page.keyboard.press("Escape");
+  await create("home_assistant", { base_url: homeAssistant, token: "ha-token" });
+  await create("home_assistant_entities", { entity_id: "light.desk", group: "light" });
+  await lights.click();
+  await page.getByRole("dialog").getByText("Desk lamp").waitFor();
+  await page.keyboard.press("Escape");
+  const member = await create("users", { email: "member@example.com", password: "password456", passwordConfirm: "password456", role: "member" });
+
+  step("member account on a phone");
+  const phone = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await signIn(phone, "member@example.com", "password456");
+  await phone.getByRole("heading", { name: "Workshop" }).waitFor();
+  await phone.getByText("Online", { exact: true }).waitFor();
+  await phone.waitForFunction(() => document.querySelector('img[alt="Print preview"]')?.naturalWidth > 0);
+  await shot(phone, "phone");
+  assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "the phone layout scrolls sideways");
+  await nav(phone, "Settings");
+  await card(phone, "Your account").waitFor();
+  assert.equal(await card(phone, "Users and Home Assistant").count(), 0, "a member sees the management card");
+
+  step("removing a user signs them out");
+  await page.request.delete(`${url}/api/collections/users/records/${member}`, { headers: { Authorization: token } });
+  await phone.reload();
+  await phone.getByRole("button", { name: "Sign in" }).waitFor();
+
+  step("sign-out");
+  await nav(page, "Settings");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Sign in" }).waitFor();
+  assert.equal((await page.request.get(`${url}/camera/stream.html`)).status(), 401, "the camera is open after sign-out");
+
+  assert.deepEqual(problems, []);
+  console.log("Browser test passed");
+} catch (error) {
+  for (const [i, page] of browser.contexts().flatMap((context) => context.pages()).entries()) await shot(page, `failed-${i}`);
+  throw error;
+} finally {
+  await browser.close();
+}

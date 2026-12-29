@@ -52,7 +52,6 @@ done
 
 [[ -x "$PAYLOAD/bin/pipanda" ]] || { echo "Installer payload is missing pipanda" >&2; exit 1; }
 [[ -x "$PAYLOAD/bin/go2rtc" ]] || { echo "Installer payload is missing go2rtc" >&2; exit 1; }
-[[ -f "$PAYLOAD/frontend/index.html" ]] || { echo "Installer payload is missing the frontend" >&2; exit 1; }
 
 if [[ -z "$ROOT" ]]; then
   (( EUID == 0 )) || { echo "Run this installer as root with sudo" >&2; exit 1; }
@@ -71,7 +70,7 @@ if (( INSTALL_PACKAGES )); then
     camera_package="rpicam-apps-lite"
   fi
   apt-get install --yes --no-install-recommends \
-    "$camera_package" bash-completion ca-certificates curl nginx nodejs
+    "$camera_package" bash-completion ca-certificates curl
 fi
 
 install -D -m 0755 "$PAYLOAD/bin/pipanda" "$ROOT/usr/local/bin/pipanda"
@@ -82,25 +81,10 @@ install -D -m 0755 "$PAYLOAD/deploy/pipanda-camera-test" \
   "$ROOT/usr/local/bin/pipanda-camera-test"
 install -D -m 0755 "$PAYLOAD/deploy/uninstall.sh" \
   "$ROOT/usr/local/bin/pipanda-uninstall"
-install -D -m 0755 "$PAYLOAD/deploy/pipanda-signing-refresh" \
-  "$ROOT/usr/local/bin/pipanda-signing-refresh"
 install -D -m 0755 "$PAYLOAD/deploy/bootstrap.sh" \
   "$ROOT/usr/local/bin/pipanda-update"
 install -D -m 0644 "$PAYLOAD/deploy/pipanda.bash-completion" \
   "$ROOT/usr/share/bash-completion/completions/pipanda"
-install -D -m 0644 "$PAYLOAD/deploy/signing-setup.mjs" \
-  "$ROOT/usr/local/share/pipanda/signing-setup.mjs"
-
-# Frontend assets are content-addressed. Remove the previous build so obsolete
-# hashes do not accumulate and index.html cannot refer to a mixed release.
-rm -rf "$ROOT/usr/local/share/pipanda/frontend"
-install -d -m 0755 "$ROOT/usr/local/share/pipanda/frontend"
-cp -a "$PAYLOAD/frontend/." "$ROOT/usr/local/share/pipanda/frontend/"
-find "$ROOT/usr/local/share/pipanda/frontend" -type d -exec chmod 0755 {} +
-find "$ROOT/usr/local/share/pipanda/frontend" -type f -exec chmod 0644 {} +
-if (( EUID == 0 )); then
-  chown -R root:root "$ROOT/usr/local/share/pipanda/frontend"
-fi
 install -D -m 0644 "$PAYLOAD/VERSION" "$ROOT/usr/local/share/pipanda/VERSION"
 
 install -D -m 0644 "$PAYLOAD/deploy/go2rtc.yaml" "$ROOT/etc/pipanda/go2rtc.yaml"
@@ -108,10 +92,23 @@ install -D -m 0644 "$PAYLOAD/deploy/pipanda.service" \
   "$ROOT/etc/systemd/system/pipanda.service"
 install -D -m 0644 "$PAYLOAD/deploy/pipanda-camera.service" \
   "$ROOT/etc/systemd/system/pipanda-camera.service"
-install -D -m 0644 "$PAYLOAD/deploy/nginx-pipanda.conf" \
-  "$ROOT/etc/nginx/sites-available/pipanda"
 
-# Preserve machine-specific settings and credentials during upgrades.
+# Versions before 0.2 put nginx and a Node.js helper in front of the backend.
+# Without this, nginx would keep port 80.
+had_nginx_site=0
+if [[ -e "$ROOT/etc/nginx/sites-available/pipanda" || -L "$ROOT/etc/nginx/sites-enabled/pipanda" ]]; then
+  had_nginx_site=1
+fi
+rm -f "$ROOT/etc/nginx/sites-enabled/pipanda" "$ROOT/etc/nginx/sites-available/pipanda" \
+  "$ROOT/usr/local/bin/pipanda-signing-refresh" "$ROOT/usr/local/share/pipanda/signing-setup.mjs"
+rm -rf "$ROOT/usr/local/share/pipanda/frontend"
+
+# Settings from those versions have no meaning now. Keep them for reference.
+if grep -qs '^PIPANDA_HTTP_HOST=' "$ROOT/etc/pipanda/pipanda.env"; then
+  mv "$ROOT/etc/pipanda/pipanda.env" "$ROOT/etc/pipanda/pipanda.env.old"
+fi
+
+# Preserve machine-specific settings during upgrades.
 if [[ ! -e "$ROOT/etc/pipanda/pipanda.env" ]]; then
   install -D -m 0644 "$PAYLOAD/deploy/pipanda.env" "$ROOT/etc/pipanda/pipanda.env"
 fi
@@ -119,35 +116,58 @@ if [[ ! -e "$ROOT/etc/pipanda/camera.env" ]]; then
   install -D -m 0644 "$PAYLOAD/deploy/camera.env" "$ROOT/etc/pipanda/camera.env"
 fi
 
-install -d -m 0755 "$ROOT/etc/nginx/sites-enabled"
-ln -sfn ../sites-available/pipanda "$ROOT/etc/nginx/sites-enabled/pipanda"
+if [[ -z "$ROOT" ]] && ! getent passwd pipanda-web >/dev/null; then
+  useradd --system --user-group --no-create-home --home-dir /var/lib/pipanda \
+    --shell /usr/sbin/nologin pipanda-web
+fi
 
 if (( START_SERVICES )); then
-  # Raspberry Pi OS ships this enabled; it conflicts with our default server.
-  if [[ -L /etc/nginx/sites-enabled/default ]]; then
-    rm -f /etc/nginx/sites-enabled/default
+  if (( had_nginx_site )) && systemctl is-active --quiet nginx.service; then
+    if [[ -n "$(find /etc/nginx/sites-enabled /etc/nginx/conf.d -mindepth 1 -print -quit 2>/dev/null)" ]]; then
+      echo "nginx has other sites, so it keeps running."
+      # A failed reload leaves the old site, and the check below reports it.
+      systemctl reload nginx.service || true
+    else
+      echo "Stopping nginx, which only served PiPanda. Remove it with: sudo apt remove nginx"
+      systemctl disable --now nginx.service
+    fi
   fi
 
-  nginx -t
-  systemctl daemon-reload
-  systemctl enable --now nginx.service pipanda-camera.service pipanda.service
-  systemctl restart nginx.service pipanda-camera.service pipanda.service
+  # Those versions ran under a dynamic user. Their state is of no use to this
+  # one, and systemd would carry it over under the wrong owner.
+  if [[ -L /var/lib/pipanda && -d /var/lib/private/pipanda ]]; then
+    systemctl stop pipanda.service
+    rm /var/lib/pipanda
+    old_state="$(mktemp -d /var/lib/pipanda-old.XXXXXX)"
+    mv /var/lib/private/pipanda "$old_state/"
+    echo "The old credentials are in $old_state. Delete it once the new version works for you."
+  fi
 
-  for _ in {1..20}; do
-    if curl --fail --silent --show-error http://127.0.0.1/api/v1/health >/dev/null; then
+  systemctl daemon-reload
+  systemctl enable pipanda-camera.service pipanda.service
+  systemctl restart pipanda-camera.service pipanda.service
+
+  address=":80"
+  if [[ -r /etc/pipanda/pipanda.env ]]; then
+    configured="$(sed -n 's/^PIPANDA_HTTP_ADDR=//p' /etc/pipanda/pipanda.env | tail -n 1 | tr -d "\"'")"
+    address="${configured:-$address}"
+  fi
+  health="http://127.0.0.1:${address##*:}/api/v1/health"
+  healthy=0
+  for _ in {1..60}; do
+    # Another program on the port could answer too, so look at the reply.
+    if curl --fail --silent "$health" 2>/dev/null | grep -q '"setup_required"'; then
+      healthy=1
       break
     fi
     sleep 1
   done
-  curl --fail --silent --show-error http://127.0.0.1/api/v1/health >/dev/null || {
-    echo "PiPanda installed, but the backend health check failed" >&2
+  if (( ! healthy )); then
+    echo "PiPanda is installed, but does not answer at $health" >&2
     echo "Inspect it with: journalctl -u pipanda.service -n 100" >&2
+    echo "If another program uses that port, set PIPANDA_HTTP_ADDR in /etc/pipanda/pipanda.env" >&2
     exit 1
-  }
-  curl --fail --silent --show-error http://127.0.0.1/ >/dev/null || {
-    echo "PiPanda installed, but nginx did not serve the frontend" >&2
-    exit 1
-  }
+  fi
 fi
 
 version="$(<"$PAYLOAD/VERSION")"
@@ -161,8 +181,11 @@ Backend logs:  journalctl -u pipanda.service -f
 Camera logs:   journalctl -u pipanda-camera.service -f
 Hardware test: sudo pipanda-camera-test
 Update:        pipanda update
-Signing keys:  sudo pipanda-signing-refresh --restart
 Uninstall:     sudo pipanda-uninstall
 
-Open the dashboard, select Settings, and sign in to Bambu Lab.
+On a new installation, create your admin account first:
+
+  sudo pipanda setup
+
+Then open the dashboard, sign in, and add your printer in Settings.
 EOF

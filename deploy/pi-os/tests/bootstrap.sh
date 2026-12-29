@@ -75,6 +75,15 @@ for version in 0.0.10 0.0.11; do
   if downloaded || grep -Fx sudo "$tmp/log"; then echo "bootstrap reinstalled $version" >&2; exit 1; fi
 done
 
+# A final release replaces its own release candidate, but not the reverse.
+set_installed 0.0.10-rc.1
+bash "$MODULE_DIR/bootstrap.sh" --check --root "$installed_root" >"$tmp/output"
+grep -q 'An update is available' "$tmp/output"
+set_installed 0.0.10
+PIPANDA_TEST_LATEST=0.0.10-rc.1 bash "$MODULE_DIR/bootstrap.sh" --check --root "$installed_root" >"$tmp/output"
+grep -q 'up to date' "$tmp/output"
+set_installed 0.0.11
+
 # --check reports without downloading, both when current and when outdated.
 : >"$tmp/log"
 bash "$MODULE_DIR/bootstrap.sh" --check --root "$installed_root" >"$tmp/output"

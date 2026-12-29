@@ -1,203 +1,111 @@
 # Raspberry Pi OS Lite deployment
 
-PiPanda targets a Raspberry Pi Zero 2 W running **64-bit Raspberry Pi OS
-Lite**. The release installer contains the static ARM64 backend, compiled
-SolidJS frontend, go2rtc, deployment scripts, systemd units and nginx site. The
-Pi does not need Zig, Bun, Nix or a repository checkout. Node.js 18+ is installed
-for the startup and on-demand signing-key refresh helper only; the dashboard backend itself
-remains a standalone static binary.
-
-## Runtime layout
+PiPanda targets a Raspberry Pi Zero 2 W running **64-bit Raspberry Pi OS Lite**.
+The installer contains a static ARM64 binary with the web app inside, go2rtc, the
+camera scripts and the systemd units.
 
 ```text
-Browser -> nginx :80
-             |-- /          static SolidJS build
-             |-- /api/      Zig API on 127.0.0.1:8080
-             `-- /camera/   go2rtc signaling on 127.0.0.1:1984
-
-pipanda.service        Bambu cloud/LAN MQTT and dashboard API
-pipanda-camera.service go2rtc -> rpicam-vid -> Camera Module 3
+browser -> pipanda :80 -> /camera/ -> go2rtc 127.0.0.1:1984 -> rpicam-vid
+browser <- WebRTC video, port 8555 <- go2rtc
 ```
 
-WebRTC media travels directly between go2rtc and the browser on TCP/UDP 8555.
-The camera is encoded by the Pi's H.264 hardware path and is not transcoded.
+| Service | Purpose |
+| --- | --- |
+| `pipanda.service` | Dashboard, API, database and printer connections |
+| `pipanda-camera.service` | go2rtc and the Camera Module 3 |
 
-## Build a release
-
-Open the repository's **Actions** tab, select **Build Raspberry Pi installer**,
-choose **Run workflow**, and enter a semantic version such as `0.2.0`.
-
-The manually triggered workflow:
-
-1. Runs Zig, TypeScript, shell and deployment checks.
-2. Builds the frontend with its locked Bun dependencies.
-3. Cross-compiles a static `aarch64-linux-musl` backend using the conservative
-   AArch64 baseline required by the Pi Zero 2 W.
-4. Downloads go2rtc ARM64 and verifies its pinned SHA-256 digest.
-5. Rejects binaries containing optional ARM crypto instructions that cause
-   `SIGILL` on this Pi.
-6. Generates release notes from commits since the previous version tag.
-7. Builds and stage-tests a self-extracting installer.
-8. Produces the installer, checksum and changelog as a workflow artifact.
-9. Creates the matching `vVERSION` Forgejo Release as a draft, then publishes
-   it after all assets have been uploaded.
-
-Release files:
-
-```text
-pipanda-0.2.0-aarch64.run
-pipanda-0.2.0-aarch64.run.sha256
-pipanda-0.2.0-CHANGELOG.md
-pipanda-latest-aarch64.run
-pipanda-latest-aarch64.run.sha256
-install.sh
-```
-
-The generated changelog is a release artifact and Forgejo Release description;
-the workflow does not create an automated commit on the source branch.
-The `latest` installer is byte-identical to the versioned one, with its own
-checksum file naming the alias. Forgejo's latest published stable release supplies
-the stable download URL; there is no moving `latest` Git tag. Use a new version
-for each release; existing releases and tags are not overwritten. To retry after
-a partial upload, remove the incomplete draft release in Forgejo first.
+The Pi's H.264 hardware encodes the video. Nothing transcodes it.
 
 ## Install
 
-Prepare the latest 64-bit Raspberry Pi OS Lite, Wi-Fi and SSH. On the Pi, use
-the following for both initial installation and upgrades, without entering a
-version number:
-
 ```sh
 curl -fsSL --proto '=https' --proto-redir '=https' https://git.hellish.dev/adg/pipanda-dashboard/releases/download/latest/install.sh | bash
+sudo pipanda setup
 ```
 
-The bootstrap runs downloads as your normal user, checks the installer checksum,
-then invokes sudo for installation. Temporary files are removed on success or
-failure. If already root, it runs the verified installer directly. Do not pipe
-into `sudo bash`; no privilege is needed for downloading. Requires curl, Bash
-and sha256sum, included in Raspberry Pi OS Lite. It reuses the existing installer
-and preserves its configuration/credential handling.
+The script downloads as your normal user, checks the installer's checksum, and
+only then asks for sudo. The checksum protects the installer, not the script
+itself; to read that first, download `install.sh`, look at it, and run
+`bash install.sh`.
 
-This executes a script supplied by this repository. HTTPS and the installer
-checksum do not independently authenticate that bootstrap script. To review it
-first, download `install.sh` using `curl -fLo install.sh` followed by the URL
-above, inspect it, then run `bash install.sh`. Installer options can be passed
-through, for example `bash install.sh --no-start`, or `| bash -s -- --no-start`
-with the piped command.
+`pipanda setup` creates the admin account. It runs on the Pi so that nobody else on
+your network can claim a new installation. Run it again with the same email to
+reset a forgotten password.
 
-Alternatively, download and verify the release manually:
+To install one particular version, such as a pre-release:
 
 ```sh
-curl -fLO https://git.hellish.dev/adg/pipanda-dashboard/releases/download/latest/pipanda-latest-aarch64.run && \
-curl -fLO https://git.hellish.dev/adg/pipanda-dashboard/releases/download/latest/pipanda-latest-aarch64.run.sha256 && \
-sha256sum --check pipanda-latest-aarch64.run.sha256 && \
-sudo bash ./pipanda-latest-aarch64.run
+VERSION=0.2.0
+base="https://git.hellish.dev/adg/pipanda-dashboard/releases/download/v$VERSION"
+curl -fLO "$base/pipanda-$VERSION-aarch64.run" && \
+curl -fLO "$base/pipanda-$VERSION-aarch64.run.sha256" && \
+sha256sum --check "pipanda-$VERSION-aarch64.run.sha256" && \
+sudo bash "./pipanda-$VERSION-aarch64.run"
 ```
 
-The bootstrap and aliases are available starting with the first release from the updated
-workflow. Downloads or checksum failures prevent installation. If a new release
-appears between downloads, rerun the entire command to obtain a matching pair.
-Versioned assets remain available for pinned installs or rollbacks.
+Installer options: `--no-start` installs without starting the services,
+`--no-packages` skips apt, and `--root PATH` stages the files somewhere else.
 
-The installer:
-
-1. Rejects non-ARM64 systems.
-2. Installs nginx, CA certificates, curl, Node.js and `rpicam-apps-lite` (falling
-   back to `rpicam-apps`) through apt.
-3. Installs the backend, frontend, go2rtc, camera helpers and service units.
-4. Preserves existing configuration and credentials during upgrades.
-5. Enables and starts nginx, `pipanda.service` and
-   `pipanda-camera.service`.
-6. Checks the frontend and backend health endpoint before reporting success.
-
-Open `http://<pi-address>/` or `http://<hostname>.local/`, select **Settings**,
-and sign in to Bambu Lab. The backend starts without credentials, so no CLI
-login is required before the dashboard opens.
-
-Sign in through Settings rather than running `pipanda login` over SSH. The
-service runs as a systemd `DynamicUser` with its token in `/var/lib/pipanda`; a
-CLI login as your own user saves to `~/.local/state/pipanda`, which the service
-never reads.
-
-## Provision or refresh command-signing keys
-
-On every `pipanda.service` start (including reboots and service restarts), the Pi
-fetches and verifies current signing credentials before the backend loads them.
-The backend then re-registers the app certificate with the printer on connection.
-This uses the saved Bambu login and the service's `PIPANDA_STATE_DIR`. If the Pi is
-offline, provisioning fails, or no login is saved yet, startup continues with any
-existing keys; saved login credentials are never reset. Expired existing keys may
-still prevent signed controls until a successful refresh.
-
-After the first login through Settings, or to refresh manually, run on the Pi:
+## Update
 
 ```sh
-sudo pipanda-signing-refresh --restart
+pipanda update          # install the latest release
+pipanda update --check  # only look
 ```
 
-This command fetches and verifies current signing credentials, installs the
-four files in `/var/lib/pipanda` with mode 0600 and the same owner as
-`credentials.json`, then restarts **only** `pipanda.service`. It handles the
-service's `DynamicUser` ownership automatically. It does not pause, stop, change
-speed or start a print; restarting briefly disconnects the dashboard and
-requests one full status report, so running between prints is preferable.
-Network/provisioning failures preserve the previous keys and do not restart
-the service. Concurrent refresh attempts are refused.
+Updates keep `/etc/pipanda/pipanda.env`, `/etc/pipanda/camera.env` and the
+database. They skip pre-releases.
 
-Omit `--restart` to replace the files without immediately reconnecting the
-backend, then activate them later with `sudo systemctl restart pipanda.service`.
-Use `--state-dir /absolute/path` for a custom state location. The helper uses
-the saved Bambu login; an expired account token must be fixed by logging in
-again in Settings. Key expiry is printed after refresh; no automatic timer is
-installed.
+### From 0.1
 
-### Add the helper to an existing installation
+Version 0.2 replaced the backend and no longer needs nginx or Node.js. The
+installer:
 
-The next release installer includes it. To install just the helper now, copy
-`deploy/pi-os/pipanda-signing-refresh` and `tools/signing-setup.mjs` from the
-repository to your Pi, then run there (adjust the input paths):
+- removes PiPanda's nginx site, and stops nginx if that was its only site
+- moves the old settings to `/etc/pipanda/pipanda.env.old`
+- moves the old credentials to `/var/lib/pipanda-old.*`
 
-```sh
-sudo apt-get install --yes nodejs
-sudo install -D -m 0755 pipanda-signing-refresh /usr/local/bin/pipanda-signing-refresh
-sudo install -D -m 0644 signing-setup.mjs /usr/local/share/pipanda/signing-setup.mjs
-sudo pipanda-signing-refresh --restart
-```
-
-This provisions keys only; an older backend still needs upgrading to the
-version with signing support. A checkout on the Pi can instead run
-`sudo bash deploy/pi-os/pipanda-signing-refresh --restart` directly.
+Afterwards run `sudo pipanda setup`, then sign in to Bambu Lab and enter your Home
+Assistant details again. When everything works, delete the old credentials, and
+remove nginx and Node.js with apt if nothing else uses them.
 
 ## Configuration
 
-Dashboard configuration is stored in `/etc/pipanda/pipanda.env`:
+`/etc/pipanda/pipanda.env` holds the two settings the service needs before the
+dashboard is up. Printers and the Bambu Lab sign-in are in the dashboard's Settings.
 
 ```sh
-PIPANDA_HTTP_HOST=127.0.0.1
-PIPANDA_HTTP_PORT=8080
-PIPANDA_PRINTER_NAME=Panda
-PIPANDA_PRINTER_MODEL=P1S
-PIPANDA_CAMERA_URL="/camera/stream.html?src=p1s&mode=webrtc"
-PIPANDA_TRANSPORT=cloud
+PIPANDA_HTTP_ADDR=:80
+PIPANDA_CAMERA_UPSTREAM=http://127.0.0.1:1984
 ```
 
-Cloud transport needs no printer address. To use local MQTT, give the printer a
-stable DHCP lease and configure:
+Restart after a change with `sudo systemctl restart pipanda.service`.
 
-```sh
-PIPANDA_TRANSPORT=lan
-PIPANDA_PRINTER_HOST=192.168.1.50
-```
+PiPanda speaks plain HTTP. For anything beyond a trusted network, set
+`PIPANDA_HTTP_ADDR=127.0.0.1:8080` and put a TLS reverse proxy in front.
 
-Then restart the backend:
+### Users and Home Assistant
 
-```sh
-sudo systemctl restart pipanda.service
-```
+These are managed in PocketBase, at `http://<hostname>.local/_/`. Use the sign-in
+that `pipanda setup` created.
 
-Credentials and the selected printer are stored under `/var/lib/pipanda` by
-systemd's `StateDirectory`. They are readable only by the dynamic service user
-and persist across upgrades.
+| Collection | What to do there |
+| --- | --- |
+| `users` | Add people, choose `admin` or `member`, set passwords |
+| `home_assistant` | Add one record with the address and a long-lived access token |
+| `home_assistant_entities` | Add one record per light, temperature or fan |
+
+Saving the `home_assistant` record tests the connection. PocketBase blurs the token
+until you click it, and shows it encrypted once it is saved.
+
+The other collections belong to PiPanda. Use Settings in the dashboard for those.
+
+### Backups
+
+Everything is in `/var/lib/pipanda`: the database in `pb_data` and, next to it,
+`secret.key`, which encrypts the stored Bambu Lab and Home Assistant credentials.
+Backups made in PocketBase contain only the database. Without the key you have to
+sign in to both again.
 
 ## Camera setup
 
@@ -235,54 +143,22 @@ field of view; older configurations without `ROI` also remain uncropped.
 Cropping keeps the output pixel dimensions, not the original field of view
 or amount of image detail.
 
-Installers preserve existing `camera.env` files. To apply this crop to an
-existing Pi, update `/usr/local/libexec/pipanda-camera-source` from this release,
-add the `ROI` line above to `/etc/pipanda/camera.env`, and restart the camera
-service. The backend does not need restarting.
-
-The hardware encoder path intentionally rejects dimensions above 1920x1080.
-
-## Validate and diagnose
-
-Run the camera hardware test with no browser stream open:
+## Diagnose
 
 ```sh
-sudo pipanda-camera-test
-```
-
-Service status and logs:
-
-```sh
-systemctl status pipanda.service pipanda-camera.service nginx.service
+systemctl status pipanda.service pipanda-camera.service
 journalctl -u pipanda.service -f
 journalctl -u pipanda-camera.service -f
 curl http://127.0.0.1/api/v1/health
+sudo pipanda watch          # live printer reports
+sudo pipanda-camera-test    # with no browser showing the camera
 rpicam-hello --list-cameras
 ```
 
-Required LAN ports:
-
 | Port | Protocol | Purpose |
 | --- | --- | --- |
-| 80 | TCP | Dashboard, API and camera signaling through nginx |
-| 8555 | TCP/UDP | Direct WebRTC media |
-
-go2rtc's API binds only to `127.0.0.1:1984`; nginx is the public signaling
-entry point. The Zig backend also binds only to loopback. The dashboard still
-does not implement user access control, so expose port 80 only on a trusted LAN
-or place it behind an authenticated reverse proxy/VPN.
-
-## Upgrade
-
-Download and run a newer installer exactly as for the first installation. It
-replaces versioned binaries, frontend assets and managed service configuration,
-while preserving:
-
-```text
-/etc/pipanda/pipanda.env
-/etc/pipanda/camera.env
-/var/lib/pipanda/credentials.json
-```
+| 80 | TCP | Dashboard, API and camera signalling |
+| 8555 | TCP and UDP | WebRTC video |
 
 ## Uninstall
 
@@ -290,19 +166,25 @@ while preserving:
 sudo pipanda-uninstall
 ```
 
-The uninstaller removes managed services, binaries, frontend assets and the
-nginx site. Configuration and credentials are intentionally retained; it prints
-the commands needed to delete those too.
+It keeps your configuration and database, and prints the commands that delete
+those too.
 
-## Development staging
+## Make a release
 
-The bundle installer supports a non-root staging mode used by CI:
+In Forgejo, open **Actions**, pick **Build Raspberry Pi installer**, choose **Run
+workflow** and enter a version such as `0.2.0`. The workflow tests everything,
+builds the installer and publishes it with a changelog from the commits since the
+last tag.
 
-```sh
-./pipanda-VERSION-aarch64.run --extract /tmp/pipanda-bundle
-bash /tmp/pipanda-bundle/install.sh --root /tmp/pipanda-root
-```
+Releases are **pre-releases** by default. `pipanda update` ignores those, so you
+can try one on your own Pi first. Then run the workflow again with the final
+version and pre-release switched off.
 
-The original `deploy/pi-os/install.sh` remains available for camera-only
-development from a repository checkout. Normal users should use the release
-installer.
+Existing releases are never overwritten. If publishing fails halfway, delete the
+incomplete draft in Forgejo before trying the same version again.
+
+## Development
+
+`install.sh` in this directory installs only the camera part from a checkout, for
+camera work. `just deploy-check` checks the scripts and stages the installer
+without root.

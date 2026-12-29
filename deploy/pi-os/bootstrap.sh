@@ -2,9 +2,11 @@
 # Download without privilege, verify, then invoke the existing Pi installer.
 # Keep execution inside a function so a truncated pipe cannot run half a script.
 
-# True when version $1 sorts strictly after version $2.
+# True when version $1 is newer than $2. A tilde sorts before the end of the
+# line, which puts 0.2.0-rc.1 before 0.2.0.
 newer() {
-  [[ "$1" != "$2" ]] && [[ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n 1)" == "$1" ]]
+  local a="${1/-/\~}" b="${2/-/\~}"
+  [[ "$a" != "$b" ]] && [[ "$(printf '%s\n%s\n' "$a" "$b" | sort -V | tail -n 1)" == "$a" ]]
 }
 
 main() (

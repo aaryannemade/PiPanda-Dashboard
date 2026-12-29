@@ -1,5 +1,5 @@
 api:
-  # nginx exposes this under /camera; signaling itself remains local.
+  # pipanda passes on only the player, under /camera, to signed-in users.
   listen: "127.0.0.1:1984"
 
 rtsp:
