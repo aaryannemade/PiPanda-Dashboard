@@ -12,6 +12,7 @@
   "dependencies": {
     "@fontsource/dm-sans": "^5.2.6",
     "@fontsource/manrope": "^5.2.6",
+    "pocketbase": "^0.29.0",
     "solid-js": "^1.9.9"
   },
   "devDependencies": {
