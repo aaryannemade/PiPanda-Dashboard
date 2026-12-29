@@ -1,18 +1,12 @@
 import { Show, createResource, createSignal } from "solid-js";
 import {
-  ApiError,
   disconnectHomeAssistant,
+  errorText,
   fetchHomeAssistant,
   saveHomeAssistant,
   testHomeAssistant,
 } from "../api";
 import type { HomeAssistantConfig } from "../types";
-
-function errorText(error: unknown): string {
-  if (error instanceof ApiError) return error.message;
-  if (error instanceof Error) return error.message;
-  return "Something went wrong";
-}
 
 /**
  * Entity ids are entered one per line. Commas are accepted too, because pasting
@@ -40,7 +34,7 @@ export function HomeAssistantCard() {
   const [error, setError] = createSignal<string>();
   const [notice, setNotice] = createSignal<string>();
 
-  const stored = () => config();
+  const stored = () => (config.error ? undefined : config.latest);
   const urlValue = () => url() ?? stored()?.base_url ?? "";
   const lightsValue = () => lights() ?? (stored()?.entities.light ?? []).join("\n");
   const tempsValue = () => temps() ?? (stored()?.entities.temperature ?? []).join("\n");
@@ -113,8 +107,8 @@ export function HomeAssistantCard() {
         inside the temperature and fan popups to access these entities. Printer controls are separate.
       </p>
 
-      <Show when={error()}>
-        <p class="settings-error" role="alert">{error()}</p>
+      <Show when={error() ?? (config.error ? errorText(config.error) : undefined)}>
+        <p class="settings-error" role="alert">{error() ?? errorText(config.error)}</p>
       </Show>
       <Show when={notice()}>
         <p class="settings-notice" role="status">{notice()}</p>
