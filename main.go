@@ -115,7 +115,7 @@ func serveCommand(a *app.App) *cobra.Command {
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(*cobra.Command, []string) error {
-			fmt.Printf("pipanda %s is listening on %s\n", version, address)
+			fmt.Printf("pipanda %s is starting on %s\n", version, address)
 			if err := a.Serve(address); !errors.Is(err, http.ErrServerClosed) {
 				return err
 			}
