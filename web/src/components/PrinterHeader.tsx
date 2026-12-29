@@ -1,6 +1,5 @@
 import { For, Show } from "solid-js";
 import type { Dashboard, Printer } from "../types";
-import { Icon } from "./Icon";
 
 interface PrinterHeaderProps {
   id: string;
@@ -15,7 +14,7 @@ interface PrinterHeaderProps {
 export function PrinterHeader(props: PrinterHeaderProps) {
   return (
     <header class="topbar">
-      <Icon name="panda" size={46} class="topbar-logo" />
+      <img class="topbar-logo" src="/favicon.svg" alt="" />
       <div class="topbar-title">
         <div class="printer-title-row">
           <h1>{props.name}</h1>

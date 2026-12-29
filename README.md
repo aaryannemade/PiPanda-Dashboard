@@ -131,5 +131,4 @@ deploy/pi-os/          installer, systemd units and camera scripts
 - [OpenBambuAPI](https://github.com/Doridian/OpenBambuAPI): endpoints and MQTT topics
 - [ha-bambulab](https://github.com/greghesp/ha-bambulab): the Home Assistant
   integration, and the source of the login flow
-- [Material Design Icons](https://pictogrammers.com/library/mdi/icon/panda/): the
-  panda, Apache License 2.0
+- [Noto Emoji](https://github.com/googlefonts/noto-emoji): the panda, Apache License 2.0
