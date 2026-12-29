@@ -14,8 +14,7 @@ interface PrinterHeaderProps {
 export function PrinterHeader(props: PrinterHeaderProps) {
   return (
     <header class="topbar">
-      <img class="topbar-logo" src="/favicon.svg" alt="" />
-      <div class="topbar-title">
+      <div>
         <div class="printer-title-row">
           <h1>{props.name}</h1>
           <Show when={props.printer.model}>

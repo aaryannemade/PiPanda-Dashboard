@@ -2,6 +2,7 @@ import { ClientResponseError } from "pocketbase";
 import { For, Loading, Show, createMemo, createSignal } from "solid-js";
 import { errorText, fetchHealth } from "../api";
 import { signIn, signInMethods, signInWith } from "../pocketbase";
+import { Icon } from "./Icon";
 
 export function SignInPage() {
   const health = createMemo(() => fetchHealth().catch(() => undefined));
@@ -41,7 +42,7 @@ export function SignInPage() {
   return (
     <main class="settings sign-in">
       <header class="settings-head">
-        <img src="/favicon.svg" alt="" width="40" height="40" />
+        <Icon name="printer" size={26} />
         <h1>PiPanda</h1>
       </header>
       <section class="settings-card" aria-label="Sign in">
