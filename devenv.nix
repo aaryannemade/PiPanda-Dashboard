@@ -2,21 +2,15 @@
 
 {
   packages = with pkgs; [
-    # backend. languages.go is not used: it puts GOPATH inside the repo, and
-    # gofmt then walks the module cache.
+    # backend. languages.go is not used: it puts GOPATH inside the repo.
     go
     gopls
     gotools
-    golangci-lint
-    air
     sqlite
 
-    # the Zig backend, kept until the Go port reaches parity
-    zig_0_16
-    zls_0_16
-
-    # frontend and task runner
+    # frontend, its browser test, and the task runner
     bun
+    chromium
     just
 
     # protocol poking: talk to the printer / cloud by hand
@@ -39,7 +33,6 @@
   env = {
     # static binaries for the Pi; PocketBase's SQLite driver is pure Go
     CGO_ENABLED = "0";
-    ZIG_GLOBAL_CACHE_DIR = "${config.devenv.root}/.zig-cache/global";
     # secrets and tokens live here, gitignored
     PIPANDA_STATE_DIR = "${config.devenv.root}/.state";
   };

@@ -1,97 +1,78 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
+shell_scripts := "deploy/pi-os/*.sh deploy/pi-os/pipanda-camera-source deploy/pi-os/pipanda-camera-test deploy/pi-os/pipanda.bash-completion deploy/pi-os/tests/*.sh web/e2e/run.sh"
+
 # Show available development commands.
 default:
     @just --list
-
-# Build the native pipanda binary.
-build *args:
-    zig build {{args}}
-
-# Pass arguments directly to the pipanda CLI.
-run *args:
-    zig build run -- {{args}}
-
-# Format Zig and Nix sources.
-fmt:
-    zig fmt src build.zig
-    nixfmt devenv.nix
-
-# Check formatting without changing files.
-fmt-check:
-    zig fmt --check src build.zig
-    nixfmt --check devenv.nix
-
-# Type-check the Zig executable without emitting it.
-typecheck:
-    zig build check
-
-# Run all Zig unit tests.
-test:
-    zig build test --summary all
 
 # Install frontend dependencies from the lockfile.
 install:
     bun install --cwd web --frozen-lockfile
 
-# Run the SolidJS Vite development server.
+# Run the backend with simulated printers on port 8080. Pair it with `just web`.
+dev:
+    go run ./cmd/simulator
+
+# Run the real backend, for example `just run setup` or `just run serve`.
+run *args:
+    go run . {{args}}
+
+# Run the Vite development server, which passes API requests to port 8080.
 web *args:
     bun run --cwd web dev {{args}}
 
-# Type-check the SolidJS frontend.
+# Build the pipanda binary with the web app inside.
+build version="dev": web-build
+    go build -trimpath -ldflags "-s -w -X main.version={{version}}" -o dist/pipanda .
+
+# Build the static binary for a 64-bit Raspberry Pi.
+cross-pi version="dev": web-build
+    GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version={{version}}" -o dist/pipanda-arm64 .
+    # The web app must be inside; an empty web/dist builds without an error.
+    grep -q '/assets/index-' dist/pipanda-arm64
+
+# Format Go and Nix sources.
+fmt:
+    gofmt -w $(git ls-files '*.go')
+    nixfmt devenv.nix
+
+# Check formatting without changing files.
+fmt-check:
+    test -z "$(gofmt -l $(git ls-files '*.go') | tee /dev/stderr)"
+    nixfmt --check devenv.nix
+
+# Run the Go checks and tests.
+test:
+    go vet ./...
+    go test ./...
+
+# Run the Go tests with the race detector, which needs a C compiler.
+test-race:
+    CGO_ENABLED=1 go test -race ./...
+
+# Type-check the frontend.
 web-check:
     bun run --cwd web check
 
-# Build the production frontend bundle.
+# Build the frontend into web/dist, where the binary embeds it from.
 web-build:
     bun run --cwd web build
 
-# Run the fast backend and frontend development checks.
-check: fmt-check typecheck test web-check signing-check
+# Test the built app in Chromium against simulated printers.
+web-e2e: web-build
+    web/e2e/run.sh
 
-# Offline known-answer test of signing credential provisioning (no printer IO).
-signing-check:
-    bun tools/signing-setup.mjs --self-test
-
-# Authenticate with Bambu Lab.
-login:
-    zig build run -- login
-
-# Authenticate using an emailed code.
-login-code:
-    zig build run -- login --code
-
-# List printers bound to the account.
-devices:
-    zig build run -- devices
-
-# Fetch current command-signing credentials after Bambu login (private state).
-signing-setup:
-    bun tools/signing-setup.mjs
-
-# Stream printer status; pass --lan, --json, or --raw as needed.
-watch *args:
-    zig build run -- watch {{args}}
-
-# Run the frontend API; pass --lan, --bind, or --port as needed.
-serve *args:
-    zig build run -- serve {{args}}
-
-# Set the chamber light to on, off, or flashing.
-light state:
-    zig build run -- light {{state}}
-
-# Validate the Raspberry Pi OS camera deployment scripts and configuration.
-camera-check:
-    bash -n deploy/pi-os/*.sh deploy/pi-os/pipanda-camera-source deploy/pi-os/pipanda-camera-test deploy/pi-os/pipanda-signing-refresh deploy/pi-os/pipanda.bash-completion deploy/pi-os/tests/*.sh
-    shellcheck deploy/pi-os/*.sh deploy/pi-os/pipanda-camera-source deploy/pi-os/pipanda-camera-test deploy/pi-os/pipanda-signing-refresh deploy/pi-os/pipanda.bash-completion deploy/pi-os/tests/*.sh
+# Check the Raspberry Pi scripts, installer and camera configuration.
+deploy-check:
+    for f in {{shell_scripts}}; do bash -n "$f"; done
+    shellcheck {{shell_scripts}}
     yq eval deploy/pi-os/go2rtc.yaml >/dev/null
     yq eval deploy/pi-os/go2rtc-dashboard.yaml >/dev/null
     bash deploy/pi-os/tests/run.sh
 
-# Cross-compile a static ReleaseSafe binary for the 64-bit Pi Zero 2 W.
-cross-pi:
-    zig build -Dtarget=aarch64-linux-musl -Dcpu=baseline -Doptimize=ReleaseSafe
+# Run the fast checks.
+check: fmt-check test web-check
 
-# Run the complete local validation suite.
-ci: check web-build camera-check cross-pi
+# Run everything.
+ci: check deploy-check web-e2e cross-pi
