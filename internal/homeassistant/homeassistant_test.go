@@ -28,27 +28,6 @@ func TestNormalizeURL(t *testing.T) {
 	}
 }
 
-func TestValidateEntities(t *testing.T) {
-	many := make([]string, maxEntitiesPerGroup+1)
-	for name, c := range map[string]struct {
-		entities Entities
-		want     error
-	}{
-		"empty":     {Entities{}, nil},
-		"ok":        {Entities{Light: []string{"light.a", "switch.b"}, Temperature: []string{"sensor.c_2"}, Fan: []string{"fan.d"}}, nil},
-		"no domain": {Entities{Light: []string{"desk"}}, ErrInvalidEntity},
-		"nested":    {Entities{Fan: []string{"fan.a.b"}}, ErrInvalidEntity},
-		"case":      {Entities{Fan: []string{"Fan.a"}}, ErrInvalidEntity},
-		"path":      {Entities{Fan: []string{"fan/../x.a"}}, ErrInvalidEntity},
-		"twice":     {Entities{Light: []string{"switch.a"}, Fan: []string{"switch.a"}}, ErrDuplicateEntity},
-		"many":      {Entities{Light: many}, ErrTooManyEntities},
-	} {
-		if err := c.entities.Validate(); !errors.Is(err, c.want) {
-			t.Errorf("%s: %v", name, err)
-		}
-	}
-}
-
 func serve(t *testing.T, handler http.HandlerFunc) *Client {
 	t.Helper()
 	server := httptest.NewServer(handler)

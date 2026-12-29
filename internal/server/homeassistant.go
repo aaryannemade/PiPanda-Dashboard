@@ -3,11 +3,12 @@ package server
 import (
 	"errors"
 	"net/http"
-	"strings"
 
+	"ganigeorgiev.com/pocketbase/ozzo-validation/v4"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 
 	"git.hellish.dev/adg/pipanda-dashboard/internal/homeassistant"
+	"git.hellish.dev/adg/pipanda-dashboard/internal/secret"
 	"git.hellish.dev/adg/pipanda-dashboard/internal/store"
 )
 
@@ -15,21 +16,13 @@ func haError(err error) error {
 	code, message, status := "", "", http.StatusUnprocessableEntity
 	switch {
 	case errors.Is(err, store.ErrNotConfigured):
-		status, code, message = http.StatusConflict, "not_configured", "Home Assistant is not set up."
+		status, code, message = http.StatusConflict, "not_configured", "Home Assistant is not set up yet. An admin can add it in PocketBase."
 	case errors.Is(err, homeassistant.ErrUnauthorized):
 		status, code, message = http.StatusBadGateway, "ha_unauthorized", "Home Assistant rejected the access token."
 	case errors.Is(err, homeassistant.ErrUnreachable):
 		status, code, message = http.StatusBadGateway, "ha_unreachable", "Home Assistant could not be reached. An https address with a self-signed certificate does not work; use http on a local network."
 	case errors.Is(err, homeassistant.ErrUnexpected):
 		status, code, message = http.StatusBadGateway, "ha_unexpected_response", "That address did not answer like Home Assistant."
-	case errors.Is(err, homeassistant.ErrInvalidURL):
-		code, message = "invalid_url", "Enter an address such as http://homeassistant.local:8123."
-	case errors.Is(err, homeassistant.ErrInvalidEntity):
-		code, message = "invalid_entity_id", "Entity ids must look like light.kitchen_ceiling."
-	case errors.Is(err, homeassistant.ErrTooManyEntities):
-		code, message = "too_many_entities", "There are too many entities in one group."
-	case errors.Is(err, homeassistant.ErrDuplicateEntity):
-		code, message = "duplicate_entity", "An entity can only be listed once."
 	case errors.Is(err, homeassistant.ErrReadOnly):
 		code, message = "read_only", "Temperature entities are read-only."
 	case errors.Is(err, homeassistant.ErrBrightness):
@@ -58,87 +51,48 @@ func (s *Server) withHA(e *core.RequestEvent, fn func() error) error {
 	}
 }
 
-func haView(ha *store.HomeAssistant) result {
-	entities := homeassistant.Entities{Light: []string{}, Temperature: []string{}, Fan: []string{}}
-	if ha == nil {
-		return result{"configured": false, "base_url": nil, "entities": entities}
+// checkHomeAssistant runs before PocketBase saves the address and token. It
+// tests the connection, because the PocketBase dashboard has no button for it.
+func (s *Server) checkHomeAssistant(e *core.RecordRequestEvent) error {
+	reject := func(field, message string) error {
+		return e.BadRequestError(message, validation.Errors{field: validation.NewError("validation_home_assistant", message)})
 	}
-	ha.Entities.Each(func(group homeassistant.Group, _ int, id string) { entities.Add(group, id) })
-	return result{"configured": true, "base_url": ha.BaseURL, "entities": entities}
-}
-
-// haConfig never includes the token, and there is no other way to read it.
-func (s *Server) haConfig(e *core.RequestEvent) error {
-	ha, err := s.store.HomeAssistant()
-	if err != nil && !errors.Is(err, store.ErrNotConfigured) {
-		return internal(err)
+	if e.Record.IsNew() {
+		if n, err := s.app.CountRecords(store.HA); err != nil {
+			return internal(err)
+		} else if n > 0 {
+			return reject("base_url", "There is already a Home Assistant. Edit that record instead.")
+		}
 	}
-	return e.JSON(http.StatusOK, haView(ha))
-}
-
-// haSave checks the connection before storing anything.
-func (s *Server) haSave(e *core.RequestEvent) error {
-	var body struct {
-		BaseURL string `json:"base_url"`
-		// Token may be left out to keep the stored one.
-		Token    string                 `json:"token"`
-		Entities homeassistant.Entities `json:"entities"`
+	if e.Record.GetString("base_url") == "" || e.Record.GetString("token") == "" {
+		return e.Next() // The fields are required, so this fails with its own message.
 	}
-	if err := decode(e, &body, "a base_url, a token and entities"); err != nil {
-		return err
-	}
-	address, err := homeassistant.NormalizeURL(body.BaseURL)
+	address, err := homeassistant.NormalizeURL(e.Record.GetString("base_url"))
 	if err != nil {
-		return haError(err)
+		return reject("base_url", "Enter an address such as http://homeassistant.local:8123.")
 	}
-	if err := body.Entities.Validate(); err != nil {
-		return haError(err)
-	}
-	token := strings.TrimSpace(body.Token)
-	if token == "" {
-		stored, err := s.store.HomeAssistant()
-		if err != nil && !errors.Is(err, store.ErrNotConfigured) {
-			return internal(err)
-		}
-		if stored == nil {
-			return fail(http.StatusUnprocessableEntity, "missing_token", "A long-lived access token is required.")
-		}
+	e.Record.Set("base_url", address)
+	old := e.Record.Original()
+	if !e.Record.IsNew() && old.GetString("base_url") != address && old.GetString("token") == e.Record.GetString("token") {
 		// Otherwise the stored token could be sent to any address.
-		if stored.BaseURL != address {
-			return fail(http.StatusUnprocessableEntity, "missing_token", "Enter the access token again when changing the address.")
-		}
-		token = stored.Token
+		return reject("token", "Enter the access token again when changing the address.")
 	}
-	return s.withHA(e, func() error {
-		if err := homeassistant.New(address, token).Probe(e.Request.Context()); err != nil {
-			return haError(err)
-		}
-		saved := store.HomeAssistant{BaseURL: address, Token: token, Entities: body.Entities}
-		if err := s.store.SaveHomeAssistant(saved); err != nil {
-			return internal(err)
-		}
-		return e.JSON(http.StatusOK, haView(&saved))
-	})
-}
-
-func (s *Server) haTest(e *core.RequestEvent) error {
-	return s.withHA(e, func() error {
-		ha, err := s.store.HomeAssistant()
-		if err == nil {
-			err = homeassistant.New(ha.BaseURL, ha.Token).Probe(e.Request.Context())
-		}
-		if err != nil {
-			return haError(err)
-		}
-		return e.JSON(http.StatusOK, result{"ok": true})
-	})
-}
-
-func (s *Server) haDelete(e *core.RequestEvent) error {
-	if err := s.store.DeleteHomeAssistant(); err != nil {
-		return internal(err)
+	token, err := s.store.HomeAssistantToken(e.Record)
+	if err != nil {
+		return reject("token", "Enter the access token again.")
 	}
-	return e.NoContent(http.StatusNoContent)
+	if !secret.Sealed(e.Record.GetString("token")) {
+		e.Record.Set("token", token)
+	}
+	switch err := homeassistant.New(address, token).Probe(e.Request.Context()); {
+	case errors.Is(err, homeassistant.ErrUnauthorized):
+		return reject("token", "Home Assistant rejected this access token.")
+	case errors.Is(err, homeassistant.ErrUnreachable):
+		return reject("base_url", "Home Assistant could not be reached. An https address with a self-signed certificate does not work; use http on a local network.")
+	case err != nil:
+		return reject("base_url", "This address did not answer like Home Assistant.")
+	}
+	return e.Next()
 }
 
 func (s *Server) haStates(e *core.RequestEvent) error {

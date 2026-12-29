@@ -237,14 +237,13 @@ func TestPermissions(t *testing.T) {
 	signedIn := [][2]string{
 		{"POST", "/api/v1/media-session"}, {"GET", base + "/dashboard"}, {"GET", base + "/state"}, {"POST", base + "/light"},
 		{"POST", base + "/print"}, {"POST", base + "/speed"}, {"POST", base + "/temperature"}, {"POST", base + "/fan"},
-		{"GET", "/api/v1/homeassistant"}, {"GET", "/api/v1/homeassistant/entities"}, {"POST", "/api/v1/homeassistant/control"},
+		{"GET", "/api/v1/homeassistant/entities"}, {"POST", "/api/v1/homeassistant/control"},
 		{"GET", "/api/v1/makerworld/models"}, {"GET", "/api/v1/makerworld/models/1"},
 	}
 	adminOnly := [][2]string{
 		{"POST", "/api/v1/bambu/login"}, {"POST", "/api/v1/bambu/verify"}, {"GET", "/api/v1/bambu/accounts"},
 		{"GET", "/api/v1/bambu/accounts/" + account + "/devices"}, {"POST", "/api/v1/bambu/accounts/" + account + "/printers"},
 		{"POST", "/api/v1/bambu/accounts/" + account + "/signing"},
-		{"PUT", "/api/v1/homeassistant"}, {"POST", "/api/v1/homeassistant/test"}, {"DELETE", "/api/v1/homeassistant"},
 	}
 	for _, route := range append(slices.Clone(signedIn), adminOnly...) {
 		if r := e.guest.do(route[0], route[1], nil); r.status != 401 {
@@ -324,7 +323,7 @@ func TestRecordRules(t *testing.T) {
 	if r := e.admin.want(200, "GET", records("bambu_accounts", account), nil); strings.Contains(r.raw, "token") || strings.Contains(r.raw, fake.Username) {
 		t.Errorf("account: %s", r.raw)
 	}
-	for _, collection := range []string{"signing_credentials", "ha_instances", "ha_entities"} {
+	for _, collection := range []string{"signing_credentials", "home_assistant", "home_assistant_entities"} {
 		for _, c := range []*client{e.member, e.admin} {
 			if r := c.do("GET", records(collection, ""), nil); r.status != 403 {
 				t.Errorf("%s = %d", collection, r.status)
@@ -530,7 +529,7 @@ func TestMedia(t *testing.T) {
 		return response{status: res.StatusCode, header: res.Header, raw: string(raw)}
 	}
 	// The cookie is not a sign-in, and a sign-in is not the cookie.
-	if r := (&client{env: e, token: cookie.Value, http: http.DefaultClient}).do("GET", "/api/v1/homeassistant", nil); r.status != 401 {
+	if r := (&client{env: e, token: cookie.Value, http: http.DefaultClient}).do("GET", "/api/v1/homeassistant/entities", nil); r.status != 401 {
 		t.Errorf("the media token works as a sign-in: %d", r.status)
 	}
 	if r := get("/camera/stream.html", e.member.token); r.status != 401 {
@@ -686,43 +685,76 @@ func TestLANTransport(t *testing.T) {
 	e.member.want(404, "GET", "/api/v1/printers/"+printer+"/dashboard", nil)
 }
 
+func (e *env) superuser() *client {
+	e.t.Helper()
+	collection, err := e.app.FindCollectionByNameOrId(core.CollectionNameSuperusers)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	r := core.NewRecord(collection)
+	r.SetEmail("super@example.com")
+	r.SetPassword("password123")
+	if err := e.app.Save(r); err != nil {
+		e.t.Fatal(err)
+	}
+	token, err := r.NewAuthToken()
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return &client{env: e, token: token, http: &http.Client{}, user: r}
+}
+
 func TestHomeAssistant(t *testing.T) {
 	e := setup(t, 0)
+	super := e.superuser()
 	ha, evil := fake.NewHomeAssistant(), fake.NewHomeAssistant()
 	t.Cleanup(ha.Close)
 	t.Cleanup(evil.Close)
-	const path = "/api/v1/homeassistant"
-	entities := object{"light": []string{"light.desk"}, "temperature": []string{"sensor.room"}, "fan": []string{"fan.room"}}
+	const (
+		path     = "/api/v1/homeassistant"
+		instance = "/api/collections/home_assistant/records"
+		entities = "/api/collections/home_assistant_entities/records"
+	)
 
-	if r := e.member.want(200, "GET", path, nil); r.json["configured"] != false {
-		t.Error(r.raw)
-	}
 	e.member.want(409, "GET", path+"/entities", nil)
-	for code, body := range map[string]object{
-		"missing_token":     {"base_url": ha.URL},
-		"ha_unauthorized":   {"base_url": ha.URL, "token": "wrong"},
-		"ha_unreachable":    {"base_url": "http://127.0.0.1:1", "token": "x"},
-		"invalid_url":       {"base_url": "homeassistant.local", "token": "x"},
-		"invalid_entity_id": {"base_url": ha.URL, "token": "x", "entities": object{"light": []string{"Desk"}}},
-		"duplicate_entity":  {"base_url": ha.URL, "token": "x", "entities": object{"light": []string{"switch.a"}, "fan": []string{"switch.a"}}},
+	e.admin.want(403, "POST", instance, object{"base_url": ha.URL, "token": fake.HomeAssistantToken})
+	for _, c := range []struct {
+		field string
+		body  object
+	}{
+		{"token", object{"base_url": ha.URL}},
+		{"token", object{"base_url": ha.URL, "token": "wrong"}},
+		{"base_url", object{"base_url": "http://127.0.0.1:1", "token": "x"}},
+		{"base_url", object{"base_url": "homeassistant.local", "token": "x"}},
 	} {
-		if r := e.admin.do("PUT", path, body); r.code() != code {
-			t.Errorf("%s: %d %s", code, r.status, r.raw)
+		if r := super.want(400, "POST", instance, c.body); dig(r.json, "data", c.field, "message") == nil {
+			t.Errorf("%v: %s", c.body, r.raw)
 		}
 	}
-	saved := e.admin.want(200, "PUT", path, object{"base_url": ha.URL + "/lovelace", "token": fake.HomeAssistantToken, "entities": entities})
-	if strings.Contains(saved.raw, fake.HomeAssistantToken) || saved.json["base_url"] != ha.URL {
-		t.Error(saved.raw)
-	}
-	if r := e.member.want(200, "GET", path, nil); strings.Contains(r.raw, "token") || r.json["configured"] != true {
+
+	r := super.want(200, "POST", instance, object{"base_url": ha.URL + "/lovelace", "token": " " + fake.HomeAssistantToken + "\n"})
+	if strings.Contains(r.raw, fake.HomeAssistantToken) || r.json["base_url"] != ha.URL {
 		t.Error(r.raw)
 	}
+	record := instance + "/" + r.json["id"].(string)
+	super.want(400, "POST", instance, object{"base_url": ha.URL, "token": fake.HomeAssistantToken})
+	// The dashboard sends the encrypted token back when it was not edited.
+	super.want(200, "PATCH", record, object{"base_url": ha.URL, "token": r.json["token"]})
 	// The stored token never goes to a new address.
-	if r := e.admin.do("PUT", path, object{"base_url": evil.URL, "entities": entities}); r.code() != "missing_token" {
+	if r := super.want(400, "PATCH", record, object{"base_url": evil.URL}); dig(r.json, "data", "token") == nil {
 		t.Error(r.raw)
 	}
-	e.admin.want(200, "PUT", path, object{"base_url": ha.URL, "entities": entities})
-	e.admin.want(200, "POST", path+"/test", nil)
+	super.want(200, "PATCH", record, object{"base_url": evil.URL, "token": fake.HomeAssistantToken})
+	super.want(200, "PATCH", record, object{"base_url": ha.URL, "token": fake.HomeAssistantToken})
+
+	for position, body := range []object{
+		{"entity_id": "light.desk", "group": "light"}, {"entity_id": "sensor.room", "group": "temperature"}, {"entity_id": "fan.room", "group": "fan"},
+	} {
+		body["position"] = position
+		super.want(200, "POST", entities, body)
+	}
+	super.want(400, "POST", entities, object{"entity_id": "Desk", "group": "light"})
+	super.want(400, "POST", entities, object{"entity_id": "light.desk", "group": "fan"})
 
 	if r := e.member.want(200, "GET", path+"/entities", nil); len(r.json["entities"].([]any)) != 3 || strings.Contains(r.raw, "lock.front") {
 		t.Error(r.raw)
@@ -740,10 +772,8 @@ func TestHomeAssistant(t *testing.T) {
 			t.Errorf("%s: %d %s", code, r.status, r.raw)
 		}
 	}
-	e.admin.want(204, "DELETE", path, nil)
-	if r := e.member.want(200, "GET", path, nil); r.json["configured"] != false {
-		t.Error(r.raw)
-	}
+	super.want(204, "DELETE", record, nil)
+	e.member.want(409, "GET", path+"/entities", nil)
 }
 
 func TestSite(t *testing.T) {

@@ -41,6 +41,8 @@ func New(s *store.Store, m *manager.Manager) *Server {
 	}
 	m.Publish = server.publish
 	s.App.OnRealtimeSubscribeRequest().BindFunc(server.subscribe)
+	s.App.OnRecordCreateRequest(store.HA).BindFunc(server.checkHomeAssistant)
+	s.App.OnRecordUpdateRequest(store.HA).BindFunc(server.checkHomeAssistant)
 	return server
 }
 
@@ -59,7 +61,6 @@ func (s *Server) Bind(r *router.Router[*core.RequestEvent], site fs.FS, camera *
 	api.POST("/printers/{id}/speed", s.speed)
 	api.POST("/printers/{id}/temperature", s.temperature)
 	api.POST("/printers/{id}/fan", s.fan)
-	api.GET("/homeassistant", s.haConfig)
 	api.GET("/homeassistant/entities", s.haStates)
 	api.POST("/homeassistant/control", s.haControl)
 	api.GET("/makerworld/models", s.models)
@@ -73,9 +74,6 @@ func (s *Server) Bind(r *router.Router[*core.RequestEvent], site fs.FS, camera *
 	admin.GET("/bambu/accounts/{id}/devices", s.bambuDevices)
 	admin.POST("/bambu/accounts/{id}/printers", s.bambuAddPrinter)
 	admin.POST("/bambu/accounts/{id}/signing", s.bambuRenewSigning)
-	admin.PUT("/homeassistant", s.haSave)
-	admin.POST("/homeassistant/test", s.haTest)
-	admin.DELETE("/homeassistant", s.haDelete)
 
 	// Image and iframe requests cannot carry an Authorization header, so these
 	// use the media cookie. Signing out must work with an expired session.

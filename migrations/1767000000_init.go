@@ -146,27 +146,24 @@ func signingCredentials(app core.App) error {
 	)
 }
 
-// homeAssistant collections have no write rules. Changes go through the API,
-// which checks the connection and asks for the token again on a new address.
+// homeAssistant collections have no API rules, so only the PocketBase dashboard
+// can change them. The server checks the connection before a change is saved.
 func homeAssistant(app core.App) error {
-	instances := core.NewBaseCollection("ha_instances")
-	if err := create(app, instances,
-		&core.TextField{Name: "name", Max: 100},
-		&core.URLField{Name: "base_url", Required: true},
-		&core.TextField{Name: "token", Required: true, Hidden: true, Max: 20000},
+	if err := create(app, core.NewBaseCollection("home_assistant"),
+		&core.URLField{Name: "base_url", Required: true, Presentable: true,
+			Help: "Such as http://homeassistant.local:8123. Saving tests the connection."},
+		&core.TextField{Name: "token", Required: true, Hidden: true, Max: 20000,
+			Help: "A long-lived access token: in Home Assistant, open your profile, then Security. It is stored encrypted. To change it, replace the whole value."},
 	); err != nil {
 		return err
 	}
-	instance, err := relation(app, "ha_instance", "ha_instances")
-	if err != nil {
-		return err
-	}
-	entities := core.NewBaseCollection("ha_entities")
-	entities.AddIndex("idx_ha_entities_entity", true, "ha_instance, entity_id", "")
+	entities := core.NewBaseCollection("home_assistant_entities")
+	entities.AddIndex("idx_home_assistant_entities_entity", true, "entity_id", "")
 	return create(app, entities,
-		instance,
-		&core.TextField{Name: "entity_id", Required: true, Max: 255, Pattern: `^[a-z0-9_]+\.[a-z0-9_]+$`},
-		&core.SelectField{Name: "group", Values: []string{"light", "temperature", "fan"}, MaxSelect: 1, Required: true},
-		&core.NumberField{Name: "position", OnlyInt: true},
+		&core.TextField{Name: "entity_id", Required: true, Presentable: true, Max: 255, Pattern: `^[a-z0-9_]+\.[a-z0-9_]+$`,
+			Help: "Such as light.desk_lamp or switch.desk_lamp."},
+		&core.SelectField{Name: "group", Values: []string{"light", "temperature", "fan"}, MaxSelect: 1, Required: true,
+			Help: "Which card of the dashboard shows it. Temperatures are read-only."},
+		&core.NumberField{Name: "position", OnlyInt: true, Help: "Lower numbers come first."},
 	)
 }

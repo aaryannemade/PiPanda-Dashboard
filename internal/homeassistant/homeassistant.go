@@ -11,7 +11,6 @@ import (
 	"math"
 	"net/http"
 	"net/url"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,17 +24,13 @@ var (
 	ErrUnreachable  = errors.New("home assistant is unreachable")
 	ErrUnexpected   = errors.New("unexpected home assistant response")
 
-	ErrInvalidURL       = errors.New("invalid address")
-	ErrInvalidEntity    = errors.New("invalid entity id")
-	ErrTooManyEntities  = errors.New("too many entities")
-	ErrDuplicateEntity  = errors.New("duplicate entity")
-	ErrBrightness       = errors.New("entity does not support brightness")
-	ErrPercentage       = errors.New("entity does not support percentage")
-	ErrReadOnly         = errors.New("temperature entities are read-only")
-	ErrMissingAction    = errors.New("no action given")
-	ErrInvalidSpeed     = errors.New("percentage out of range")
-	entityPattern       = regexp.MustCompile(`^[a-z0-9_]+\.[a-z0-9_]+$`)
-	maxEntitiesPerGroup = 64
+	ErrInvalidURL    = errors.New("invalid address")
+	ErrInvalidEntity = errors.New("invalid entity id")
+	ErrBrightness    = errors.New("entity does not support brightness")
+	ErrPercentage    = errors.New("entity does not support percentage")
+	ErrReadOnly      = errors.New("temperature entities are read-only")
+	ErrMissingAction = errors.New("no action given")
+	ErrInvalidSpeed  = errors.New("percentage out of range")
 )
 
 type Group string
@@ -76,26 +71,6 @@ func (e *Entities) Add(group Group, id string) {
 	case Fan:
 		e.Fan = append(e.Fan, id)
 	}
-}
-
-func (e Entities) Validate() error {
-	for _, ids := range [][]string{e.Light, e.Temperature, e.Fan} {
-		if len(ids) > maxEntitiesPerGroup {
-			return ErrTooManyEntities
-		}
-	}
-	// One id in two groups would make the control check ambiguous.
-	seen := map[string]bool{}
-	var err error
-	e.Each(func(_ Group, _ int, id string) {
-		if !entityPattern.MatchString(id) {
-			err = ErrInvalidEntity
-		} else if seen[id] && err == nil {
-			err = ErrDuplicateEntity
-		}
-		seen[id] = true
-	})
-	return err
 }
 
 func (e Entities) contains(group Group, id string) bool {

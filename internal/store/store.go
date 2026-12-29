@@ -3,6 +3,7 @@
 package store
 
 import (
+	"database/sql"
 	"errors"
 	"strings"
 	"time"
@@ -19,18 +20,18 @@ import (
 )
 
 const (
-	Accounts    = "bambu_accounts"
-	Printers    = "printers"
-	Signing     = "signing_credentials"
-	HAInstances = "ha_instances"
-	HAEntities  = "ha_entities"
+	Accounts   = "bambu_accounts"
+	Printers   = "printers"
+	Signing    = "signing_credentials"
+	HA         = "home_assistant"
+	HAEntities = "home_assistant_entities"
 )
 
 var secrets = map[string][]string{
-	Accounts:    {"access_token"},
-	Printers:    {"access_code"},
-	Signing:     {"private_key"},
-	HAInstances: {"token"},
+	Accounts: {"access_token"},
+	Printers: {"access_code"},
+	Signing:  {"private_key"},
+	HA:       {"token"},
 }
 
 // ErrNotConfigured means Home Assistant was never set up.
@@ -237,76 +238,31 @@ type HomeAssistant struct {
 }
 
 func (s *Store) HomeAssistant() (*HomeAssistant, error) {
-	instances, err := s.App.FindRecordsByFilter(HAInstances, "", "created", 1, 0)
-	if err != nil {
-		return nil, err
-	}
-	if len(instances) == 0 {
+	r, err := s.App.FindFirstRecordByFilter(HA, "id != ''")
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotConfigured
+	} else if err != nil {
+		return nil, err
 	}
-	token, err := s.open(instances[0], "token")
+	token, err := s.open(r, "token")
 	if err != nil {
 		return nil, err
 	}
-	records, err := s.App.FindRecordsByFilter(HAEntities, "ha_instance = {:id}", "position", 0, 0, dbx.Params{"id": instances[0].Id})
+	records, err := s.App.FindRecordsByFilter(HAEntities, "", "position,created", 0, 0)
 	if err != nil {
 		return nil, err
 	}
-	out := &HomeAssistant{BaseURL: instances[0].GetString("base_url"), Token: token}
+	out := &HomeAssistant{BaseURL: r.GetString("base_url"), Token: token}
 	for _, r := range records {
 		out.Entities.Add(homeassistant.Group(r.GetString("group")), r.GetString("entity_id"))
 	}
 	return out, nil
 }
 
-// SaveHomeAssistant replaces the instance and its entity list together.
-func (s *Store) SaveHomeAssistant(ha HomeAssistant) error {
-	return s.App.RunInTransaction(func(tx core.App) error {
-		inTx := &Store{tx, s.box}
-		instance, err := tx.FindFirstRecordByFilter(HAInstances, "id != ''")
-		if err != nil {
-			if instance, err = inTx.blank(HAInstances); err != nil {
-				return err
-			}
-			instance.Set("name", "Home Assistant")
-		}
-		instance.Set("base_url", ha.BaseURL)
-		instance.Set("token", ha.Token)
-		if err := tx.Save(instance); err != nil {
-			return err
-		}
-		old, err := tx.FindAllRecords(HAEntities, dbx.HashExp{"ha_instance": instance.Id})
-		if err != nil {
-			return err
-		}
-		for _, r := range old {
-			if err := tx.Delete(r); err != nil {
-				return err
-			}
-		}
-		ha.Entities.Each(func(group homeassistant.Group, position int, id string) {
-			if err != nil {
-				return
-			}
-			var r *core.Record
-			if r, err = inTx.blank(HAEntities); err == nil {
-				r.Load(map[string]any{"ha_instance": instance.Id, "entity_id": id, "group": string(group), "position": position})
-				err = tx.Save(r)
-			}
-		})
-		return err
-	})
-}
-
-func (s *Store) DeleteHomeAssistant() error {
-	records, err := s.App.FindAllRecords(HAInstances)
-	if err != nil {
-		return err
+// HomeAssistantToken is the token of a record that may not be saved yet.
+func (s *Store) HomeAssistantToken(r *core.Record) (string, error) {
+	if token := r.GetString("token"); !secret.Sealed(token) {
+		return strings.TrimSpace(token), nil
 	}
-	for _, r := range records {
-		if err := s.App.Delete(r); err != nil {
-			return err
-		}
-	}
-	return nil
+	return s.open(r, "token")
 }
