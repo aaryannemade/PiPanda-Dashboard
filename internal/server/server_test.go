@@ -276,30 +276,24 @@ func TestRecordRules(t *testing.T) {
 		return path
 	}
 
-	// Nobody can sign up.
+	// Accounts are managed by superusers only; everyone else reads their own.
 	newUser := object{"email": "x@example.com", "password": "password123", "passwordConfirm": "password123", "role": "admin"}
-	for _, c := range []*client{e.guest, e.member} {
-		if r := c.do("POST", records("users", ""), newUser); r.status == 200 {
-			t.Error("a user was created without an admin")
+	for _, c := range []*client{e.guest, e.member, e.admin} {
+		c.want(403, "POST", records("users", ""), newUser)
+	}
+	for _, c := range []*client{e.member, e.admin} {
+		if r := c.want(200, "GET", records("users", ""), nil); r.json["totalItems"] != 1.0 {
+			t.Errorf("%s lists %v users", c.user.Email(), r.json["totalItems"])
+		}
+		for _, id := range []string{e.member.user.Id, e.admin.user.Id} {
+			c.want(403, "PATCH", records("users", id), object{"role": "admin"})
+			c.want(403, "DELETE", records("users", id), nil)
 		}
 	}
-	created := e.admin.want(200, "POST", records("users", ""), newUser).json["id"].(string)
-
-	// Members see themselves only, and cannot promote themselves.
-	if r := e.member.want(200, "GET", records("users", ""), nil); r.json["totalItems"] != 1.0 {
-		t.Errorf("member lists %v users", r.json["totalItems"])
-	}
-	if r := e.admin.want(200, "GET", records("users", ""), nil); r.json["totalItems"] != 3.0 || !strings.Contains(r.raw, "member@example.com") {
-		t.Errorf("admin list: %s", r.raw)
-	}
-	e.member.want(404, "PATCH", records("users", e.member.user.Id), object{"role": "admin"})
-	e.member.want(200, "PATCH", records("users", e.member.user.Id), object{"name": "Me"})
-	e.member.want(404, "PATCH", records("users", created), object{"name": "x"})
-	// An admin cannot remove the last admin by accident.
-	e.admin.want(404, "PATCH", records("users", e.admin.user.Id), object{"role": "member"})
-	e.admin.want(404, "DELETE", records("users", e.admin.user.Id), nil)
-	e.admin.want(200, "PATCH", records("users", created), object{"role": "member", "password": "password456", "passwordConfirm": "password456"})
-	e.admin.want(204, "DELETE", records("users", created), nil)
+	super := e.superuser()
+	created := super.want(200, "POST", records("users", ""), newUser).json["id"].(string)
+	super.want(200, "PATCH", records("users", created), object{"role": "member", "password": "password456", "passwordConfirm": "password456"})
+	super.want(204, "DELETE", records("users", created), nil)
 
 	// Everyone sees every printer; secrets stay hidden.
 	for _, c := range []*client{e.member, e.admin} {

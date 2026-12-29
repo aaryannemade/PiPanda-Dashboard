@@ -48,23 +48,19 @@ func users(app core.App) error {
 	if err != nil {
 		return err
 	}
-	c.Fields.Add(&core.SelectField{Name: "role", Values: []string{"admin", "member"}, MaxSelect: 1, Required: true})
+	c.Fields.Add(&core.SelectField{Name: "role", Values: []string{"admin", "member"}, MaxSelect: 1, Required: true,
+		Help: "Everyone can see and control all printers. Admins can also change printers and the Bambu Lab sign-in."})
 	c.Fields.RemoveByName("avatar")
 	c.AuthAlert.Enabled = false
 	c.AuthToken.Duration = 30 * 24 * 3600
 	// File tokens back the cookie for the camera and thumbnails.
 	c.FileToken.Duration = 3600
 
-	self := `id = @request.auth.id`
-	otherAdmin := isAdmin + ` && id != @request.auth.id`
-	c.ListRule = types.Pointer(self + ` || ` + isAdmin)
+	// Accounts are managed in the PocketBase dashboard. A user only reads their
+	// own record, which the app needs for the role.
+	c.ListRule = types.Pointer(`id = @request.auth.id`)
 	c.ViewRule = c.ListRule
-	c.CreateRule = types.Pointer(isAdmin)
-	// Nobody can change or delete their own role, so one admin always remains.
-	c.UpdateRule = types.Pointer(`(` + self + ` && @request.body.role:isset = false) || (` + otherAdmin + `)`)
-	c.DeleteRule = types.Pointer(otherAdmin)
-	// Lets an admin reset someone else's password.
-	c.ManageRule = types.Pointer(otherAdmin)
+	c.CreateRule, c.UpdateRule, c.DeleteRule, c.ManageRule = nil, nil, nil, nil
 	return app.Save(c)
 }
 
