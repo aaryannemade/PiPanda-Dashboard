@@ -46,6 +46,5 @@ export async function signOut(): Promise<void> {
   pb.authStore.clear();
 }
 
-export const users = () => pb.collection<User>("users");
 export const printers = () => pb.collection<Printer>("printers");
 export const bambuAccounts = () => pb.collection("bambu_accounts");

@@ -1,6 +1,6 @@
 import { ClientResponseError, type SendOptions } from "pocketbase";
 import { pb } from "./pocketbase";
-import type { BambuAccount, BambuDevice, BambuLogin, Dashboard, Heater, HomeAssistantConfig, HomeAssistantEntities, HomeAssistantEntityState, HomeAssistantGroup, MakerworldDetail, MakerworldPage, PrintAction, PrinterFan, SpeedLevel } from "./types";
+import type { BambuAccount, BambuDevice, BambuLogin, Dashboard, Heater, HomeAssistantEntityState, HomeAssistantGroup, MakerworldDetail, MakerworldPage, PrintAction, PrinterFan, SpeedLevel } from "./types";
 
 /** Carries the backend's stable error code alongside its message. */
 export class ApiError extends Error {
@@ -124,26 +124,6 @@ export function renewSigning(account: string): Promise<{ expires_at: string }> {
 }
 
 // --- Home Assistant -------------------------------------------------------
-
-export function fetchHomeAssistant(): Promise<HomeAssistantConfig> {
-  return request("/homeassistant");
-}
-
-/**
- * The backend checks the connection before it stores anything. Leave `token`
- * out to keep the stored one; a new address needs it again.
- */
-export function saveHomeAssistant(config: { base_url: string; token?: string; entities: HomeAssistantEntities }): Promise<HomeAssistantConfig> {
-  return request("/homeassistant", { method: "PUT", body: config });
-}
-
-export function testHomeAssistant(): Promise<{ ok: boolean }> {
-  return post("/homeassistant/test");
-}
-
-export function disconnectHomeAssistant(): Promise<unknown> {
-  return request("/homeassistant", { method: "DELETE" });
-}
 
 export async function fetchHomeAssistantEntities(): Promise<HomeAssistantEntityState[]> {
   return (await request<{ entities: HomeAssistantEntityState[] }>("/homeassistant/entities")).entities;

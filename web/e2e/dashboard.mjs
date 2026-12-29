@@ -26,6 +26,15 @@ async function signIn(page, email, password) {
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
+async function superuserToken() {
+  const response = await fetch(`${url}/api/collections/_superusers/auth-with-password`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ identity: "admin@example.com", password: "password123" }),
+  });
+  return (await response.json()).token;
+}
+
 const shot = async (page, name) => screenshots && page.screenshot({ path: `${screenshots}/${name}.png`, fullPage: true });
 const nav = (page, name) => page.getByRole("navigation").getByRole("button", { name }).click();
 const card = (page, name) => page.getByRole("region", { name, exact: true });
@@ -110,26 +119,28 @@ try {
   await form.getByText("Saved.").waitFor();
   await printers.locator("summary", { hasText: "Garage" }).waitFor();
 
-  step("Home Assistant");
-  const ha = card(page, "Home Assistant");
-  await ha.getByLabel("Home Assistant URL").fill(homeAssistant);
-  await ha.getByLabel("Long-lived access token").fill("ha-token");
-  await ha.getByLabel("Light entities").fill("light.desk");
-  await ha.getByRole("button", { name: "Connect" }).click();
-  await ha.getByText("Connected to Home Assistant.").waitFor();
+  step("Home Assistant and users from PocketBase");
+  await card(page, "Users and Home Assistant").getByRole("link", { name: "Open PocketBase" }).waitFor();
   await shot(page, "settings");
+  const token = await superuserToken();
+  const create = async (collection, data) => {
+    const response = await page.request.post(`${url}/api/collections/${collection}/records`, { headers: { Authorization: token }, data });
+    assert.equal(response.status(), 200, await response.text());
+    return (await response.json()).id;
+  };
   await nav(page, "Devices");
-  await page.locator(".light-card .card-open-button").click();
+  const lights = page.locator(".light-card .card-open-button");
+  await lights.click();
+  await page.getByRole("dialog").getByText("Home Assistant is not set up yet", { exact: false }).waitFor();
+  await page.keyboard.press("Escape");
+  await create("home_assistant", { base_url: homeAssistant, token: "ha-token" });
+  await create("home_assistant_entities", { entity_id: "light.desk", group: "light" });
+  await lights.click();
   await page.getByRole("dialog").getByText("Desk lamp").waitFor();
   await page.keyboard.press("Escape");
+  const member = await create("users", { email: "member@example.com", password: "password456", passwordConfirm: "password456", role: "member" });
 
   step("member account on a phone");
-  await nav(page, "Settings");
-  const users = card(page, "Users");
-  await users.getByLabel("Email").fill("member@example.com");
-  await users.getByLabel(/Password/).fill("password456");
-  await users.getByRole("button", { name: "Add user" }).click();
-  await users.getByText("member@example.com can now sign in.").waitFor();
   const phone = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await signIn(phone, "member@example.com", "password456");
   await phone.getByRole("heading", { name: "Workshop" }).waitFor();
@@ -139,26 +150,15 @@ try {
   assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "the phone layout scrolls sideways");
   await nav(phone, "Settings");
   await card(phone, "Your account").waitFor();
-  assert.equal(await card(phone, "Users").count(), 0, "a member sees user management");
-
-  step("password change");
-  await phone.getByRole("button", { name: "Change password" }).click();
-  await phone.getByLabel("Current password").fill("password456");
-  await phone.getByLabel(/New password/).fill("password789");
-  await phone.getByRole("button", { name: "Change password" }).click();
-  await phone.getByText(/Password changed/).waitFor();
-  await nav(phone, "Devices");
-  await phone.getByText("Online", { exact: true }).waitFor();
+  assert.equal(await card(phone, "Users and Home Assistant").count(), 0, "a member sees the management card");
 
   step("removing a user signs them out");
-  const row = users.getByRole("listitem").filter({ hasText: "member@example.com" });
-  await row.getByRole("button", { name: "Remove" }).click();
-  await row.getByRole("button", { name: "Really remove?" }).click();
-  await row.waitFor({ state: "detached" });
+  await page.request.delete(`${url}/api/collections/users/records/${member}`, { headers: { Authorization: token } });
   await phone.reload();
   await phone.getByRole("button", { name: "Sign in" }).waitFor();
 
   step("sign-out");
+  await nav(page, "Settings");
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.getByRole("button", { name: "Sign in" }).waitFor();
   assert.equal((await page.request.get(`${url}/camera/stream.html`)).status(), 401, "the camera is open after sign-out");

@@ -132,24 +132,6 @@ export interface AmsTray {
   tray_info_idx?: string;
 }
 
-/** Entity ids grouped by the role the user assigned them. */
-export interface HomeAssistantEntities {
-  light: string[];
-  temperature: string[];
-  fan: string[];
-}
-
-/**
- * The stored Home Assistant configuration. The access token is deliberately
- * absent: the backend never hands it back, so an edit that does not change it
- * simply omits it.
- */
-export interface HomeAssistantConfig {
-  configured: boolean;
-  base_url: string | null;
-  entities: HomeAssistantEntities;
-}
-
 export type HomeAssistantGroup = "light" | "temperature" | "fan";
 
 export interface HomeAssistantEntityState {

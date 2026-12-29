@@ -2,11 +2,10 @@ import { Show } from "solid-js";
 import { isAdmin } from "../pocketbase";
 import type { Printer } from "../types";
 import { BambuCard } from "./BambuCard";
-import { HomeAssistantCard } from "./HomeAssistantCard";
 import { Icon } from "./Icon";
+import { ManagementCard } from "./ManagementCard";
 import { PrintersCard } from "./PrintersCard";
 import { ProfileCard } from "./ProfileCard";
-import { UsersCard } from "./UsersCard";
 
 interface SettingsPageProps {
   printers: Printer[];
@@ -24,8 +23,7 @@ export function SettingsPage(props: SettingsPageProps) {
       <Show when={isAdmin()}>
         <BambuCard onPrintersChanged={props.onPrintersChanged} />
         <PrintersCard printers={props.printers} onChanged={props.onPrintersChanged} />
-        <HomeAssistantCard />
-        <UsersCard />
+        <ManagementCard />
       </Show>
     </main>
   );
