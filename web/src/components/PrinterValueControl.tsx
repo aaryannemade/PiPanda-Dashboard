@@ -1,4 +1,4 @@
-import { createEffect, createSignal, onCleanup } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 
 interface PrinterValueControlProps {
   label: string;
@@ -26,13 +26,15 @@ export function PrinterValueControl(props: PrinterValueControlProps) {
     timer = undefined;
   };
 
-  createEffect(() => {
+  const confirmed = createMemo(() => {
     const target = pending();
     const reported = props.value;
-    if (target == null || !accepted() || reported == null) return;
+    if (target == null || !accepted() || reported == null) return false;
     // Never mistake a low running fan for an explicitly requested off state.
-    const matches = target === 0 ? reported === 0 : Math.abs(reported - target) <= (props.tolerance ?? 0);
-    if (!matches) return;
+    return target === 0 ? reported === 0 : Math.abs(reported - target) <= (props.tolerance ?? 0);
+  });
+  createEffect(confirmed, (isConfirmed) => {
+    if (!isConfirmed) return;
     clearTimer();
     setPending(undefined);
     setDraft(undefined);
@@ -77,7 +79,7 @@ export function PrinterValueControl(props: PrinterValueControlProps) {
   };
 
   return (
-    <form class="printer-value-control" aria-busy={pending() != null} onSubmit={(event) => {
+    <form class="printer-value-control" aria-busy={pending() != null ? "true" : "false"} onSubmit={(event) => {
       event.preventDefault();
       const raw = draft() ?? (props.value == null ? "" : String(Math.round(props.value)));
       void send(raw.trim() === "" ? NaN : Number(raw));
@@ -102,7 +104,7 @@ export function PrinterValueControl(props: PrinterValueControlProps) {
           void send(0);
         }}>Off</button>
       </div>
-      <p class="printer-value-feedback" classList={{ error: failed() }} role={failed() ? "alert" : "status"}>
+      <p class={["printer-value-feedback", { error: failed() }]} role={failed() ? "alert" : "status"}>
         {message() || (!props.available ? "Printer offline or signing unavailable" : "")}
       </p>
     </form>

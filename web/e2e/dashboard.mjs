@@ -149,6 +149,7 @@ try {
   await page.getByText("Ready", { exact: true }).waitFor();
   await page.reload();
   await page.getByRole("heading", { name: "Office" }).waitFor();
+  assert.equal(await page.getByLabel("Printer", { exact: true }).evaluate((el) => el.selectedOptions[0]?.textContent), "Office");
 
   step("printer settings");
   await nav(page, "Settings");

@@ -1,5 +1,5 @@
-import { For, Show, onCleanup, onMount } from "solid-js";
-import { Portal } from "solid-js/web";
+import { For, Show, onSettled } from "solid-js";
+import { Portal } from "@solidjs/web";
 import { setPrinterFan, setPrinterTemperature } from "../api";
 import type { Dashboard, Heater, PrinterFan } from "../types";
 import { PrinterValueControl } from "./PrinterValueControl";
@@ -31,7 +31,7 @@ export function PrinterControlsModal(props: PrinterControlsModalProps) {
   let closeButton!: HTMLButtonElement;
   const temperatures = () => props.group === "temperature";
 
-  onMount(() => {
+  onSettled(() => {
     const previousOverflow = document.body.style.overflow;
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
     document.body.style.overflow = "hidden";
@@ -39,11 +39,11 @@ export function PrinterControlsModal(props: PrinterControlsModalProps) {
     // without interfering with the Home Assistant dialog.
     dialog.showModal();
     closeButton.focus();
-    onCleanup(() => {
+    return () => {
       dialog.close();
       document.body.style.overflow = previousOverflow;
       previousFocus?.focus();
-    });
+    };
   });
 
   return (

@@ -1,11 +1,11 @@
 import { ClientResponseError } from "pocketbase";
-import { Show, createResource, createSignal } from "solid-js";
+import { Loading, Show, createMemo, createSignal } from "solid-js";
 import { errorText, fetchHealth } from "../api";
 import { signIn } from "../pocketbase";
 import { Icon } from "./Icon";
 
 export function SignInPage() {
-  const [health] = createResource(() => fetchHealth().catch(() => undefined));
+  const health = createMemo(() => fetchHealth().catch(() => undefined));
   const [email, setEmail] = createSignal("");
   const [password, setPassword] = createSignal("");
   const [busy, setBusy] = createSignal(false);
@@ -33,11 +33,13 @@ export function SignInPage() {
       </header>
       <section class="settings-card" aria-label="Sign in">
         <h2>Sign in</h2>
-        <Show when={health()?.setup_required}>
-          <p class="settings-notice" role="status">
-            There is no account yet. Create the first one on the Pi with <code>sudo pipanda setup</code>.
-          </p>
-        </Show>
+        <Loading>
+          <Show when={health()?.setup_required}>
+            <p class="settings-notice" role="status">
+              There is no account yet. Create the first one on the Pi with <code>sudo pipanda setup</code>.
+            </p>
+          </Show>
+        </Loading>
         <Show when={error()}>
           <p class="settings-error" role="alert">{error()}</p>
         </Show>

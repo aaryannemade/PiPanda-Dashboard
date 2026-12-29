@@ -40,13 +40,12 @@ export function PrintControls(props: PrintControlsProps) {
   };
 
   // A job that ends by itself must not leave a stale confirmation or menu.
-  createEffect(() => {
-    if (!active()) {
-      resetStop();
-      setSpeedOpen(false);
-    }
+  createEffect(active, (isActive) => {
+    if (isActive) return;
+    resetStop();
+    setSpeedOpen(false);
   });
-  onCleanup(resetStop);
+  onCleanup(() => window.clearTimeout(stopTimer));
 
   const stop = () => {
     if (!confirmingStop()) {
@@ -74,8 +73,7 @@ export function PrintControls(props: PrintControlsProps) {
       <div class="print-actions">
         <button
           type="button"
-          class="print-action stop"
-          classList={{ confirming: confirmingStop(), pending: pendingKind() === "stop" }}
+          class={["print-action stop", { confirming: confirmingStop(), pending: pendingKind() === "stop" }]}
           disabled={!active() || busy()}
           aria-label={confirmingStop() ? "Confirm stopping the print" : "Stop print"}
           onClick={stop}
@@ -86,8 +84,7 @@ export function PrintControls(props: PrintControlsProps) {
 
         <button
           type="button"
-          class="print-action"
-          classList={{ resume: paused(), pause: !paused(), pending: pendingKind() === "pause" || pendingKind() === "resume" }}
+          class={["print-action", { resume: paused(), pause: !paused(), pending: pendingKind() === "pause" || pendingKind() === "resume" }]}
           disabled={!active() || props.state === "PREPARE" || busy()}
           aria-label={paused() ? "Resume print" : "Pause print"}
           onClick={togglePause}
@@ -98,10 +95,9 @@ export function PrintControls(props: PrintControlsProps) {
 
         <button
           type="button"
-          class="print-action speed"
-          classList={{ open: speedOpen(), pending: pendingKind() === "speed" }}
+          class={["print-action speed", { open: speedOpen(), pending: pendingKind() === "speed" }]}
           disabled={!active() || busy()}
-          aria-expanded={speedOpen()}
+          aria-expanded={speedOpen() ? "true" : "false"}
           aria-label="Print speed"
           onClick={() => {
             resetStop();
@@ -119,8 +115,8 @@ export function PrintControls(props: PrintControlsProps) {
             <button
               type="button"
               role="radio"
-              aria-checked={entry.level === props.speedLevel}
-              classList={{ selected: entry.level === props.speedLevel }}
+              aria-checked={entry.level === props.speedLevel ? "true" : "false"}
+              class={{ selected: entry.level === props.speedLevel }}
               onClick={() => chooseSpeed(entry.level)}
             >
               <strong>{entry.label}</strong>

@@ -1,5 +1,5 @@
 import { For, Show, createMemo, createSignal } from "solid-js";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import type { AmsTray, Dashboard } from "../types";
 import { Icon } from "./Icon";
 
@@ -63,23 +63,22 @@ export function FilamentSection(props: FilamentSectionProps) {
       </div>
       <article class="filament-card panel">
         <div class="filament-tabs">
-          <For each={amsUnits()}>{(unit, index) => (
+          {/* Every update brings new objects. By position, the elements stay. */}
+          <For each={amsUnits()} keyed={false}>{(unit, index) => (
             <button
-              class="ams-tab"
-              classList={{ active: !selectedExternal() && selectedAmsIndex() === index() }}
+              class={["ams-tab", { active: !selectedExternal() && selectedAmsIndex() === index }]}
               type="button"
-              aria-label={`Select AMS ${index() + 1}`}
-              onClick={() => setSource(`ams:${index()}`)}
+              aria-label={`Select AMS ${index + 1}`}
+              onClick={() => setSource(`ams:${index}`)}
             >
               <span class="mini-ams">
-                <For each={(unit.tray ?? []).slice(0, 4)}>{(tray) => <i style={{ background: normalizeTrayColor(tray.tray_color) }} />}</For>
+                <For each={(unit().tray ?? []).slice(0, 4)} keyed={false}>{(tray) => <i style={{ background: normalizeTrayColor(tray().tray_color) }} />}</For>
               </span>
-              AMS{amsUnits().length > 1 ? index() + 1 : ""}
+              AMS{amsUnits().length > 1 ? index + 1 : ""}
             </button>
           )}</For>
           <button
-            class="ams-tab"
-            classList={{ active: selectedExternal(), populated: Boolean(props.filament.external_spool) }}
+            class={["ams-tab", { active: selectedExternal(), populated: Boolean(props.filament.external_spool) }]}
             type="button"
             disabled={!props.filament.external_spool}
             aria-label="Select external spool"
@@ -101,13 +100,13 @@ export function FilamentSection(props: FilamentSectionProps) {
 
         <Show when={trays().length} fallback={<div class="empty-filament">Waiting for filament tray data</div>}>
           <div class="spool-grid">
-            <For each={trays()}>{(tray, index) => (
+            <For each={trays()} keyed={false}>{(tray, index) => (
               <FilamentSpool
-                tray={tray}
-                label={selectedExternal() ? "EXT" : `${amsLetter(amsUnit()?.id, selectedAmsIndex())}${index() + 1}`}
+                tray={tray()}
+                label={selectedExternal() ? "EXT" : `${amsLetter(amsUnit()?.id, selectedAmsIndex())}${index + 1}`}
                 active={selectedExternal()
                   ? activeTray() === "254"
-                  : trayIsActive(activeTray(), amsUnit()?.id, selectedAmsIndex(), tray, index())}
+                  : trayIsActive(activeTray(), amsUnit()?.id, selectedAmsIndex(), tray(), index)}
               />
             )}</For>
           </div>
@@ -126,7 +125,7 @@ function FilamentSpool(props: { tray: AmsTray; label: string; active: boolean })
   };
 
   return (
-    <div class="spool-item" classList={{ active: props.active }} style={{ "--spool-color": color() } as JSX.CSSProperties}>
+    <div class={["spool-item", { active: props.active }]} style={{ "--spool-color": color() } as JSX.CSSProperties}>
       <span class="material-name">{material()}</span>
       <div class="spool">
         <span class="spool-flange left" />

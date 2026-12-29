@@ -1,4 +1,4 @@
-import { Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
+import { Match, Show, Switch, createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import { errorText, openMediaSession } from "./api";
 import { BottomNav, type View } from "./components/BottomNav";
 import { ConnectionBanner } from "./components/ConnectionBanner";
@@ -44,7 +44,7 @@ function Main() {
     }
   };
 
-  onMount(() => {
+  onSettled(() => {
     void refreshSession();
     void load();
     void renewMedia();
@@ -60,11 +60,11 @@ function Main() {
     // Without this handler a rejected subscription is an unhandled error; the
     // list still refreshes when the page becomes visible.
     watching.catch(() => undefined);
-    onCleanup(() => {
+    return () => {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
       void watching.then((stop) => stop()).catch(() => undefined);
-    });
+    };
   });
 
   const select = (id: string) => {
@@ -98,9 +98,9 @@ function Main() {
 function App() {
   const userId = createMemo(() => user()?.id);
   // The realtime connection belongs to one session. Never reuse it for another.
-  createEffect(on(userId, (id) => {
+  createEffect(userId, (id) => {
     if (!id) void pb.realtime.unsubscribe().catch(() => undefined);
-  }));
+  });
   return (
     <Show when={userId()} keyed fallback={<SignInPage />}>
       <Main />

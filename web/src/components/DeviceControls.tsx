@@ -83,11 +83,10 @@ export function DeviceControls(props: DeviceControlsProps) {
               <strong>{props.controls.light.on == null ? "Unknown" : props.lightOn ? "On" : "Off"}</strong>
             </button>
             <button
-              class="switch"
-              classList={{ enabled: props.lightOn, pending: props.lightPending }}
+              class={["switch", { enabled: props.lightOn, pending: props.lightPending }]}
               type="button"
               role="switch"
-              aria-checked={props.lightOn}
+              aria-checked={props.lightOn ? "true" : "false"}
               aria-label="Chamber light"
               disabled={!props.lightControlAvailable || props.lightPending}
               onClick={props.onToggleLight}
