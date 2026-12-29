@@ -1,9 +1,9 @@
 // Drives the built app in Chromium against cmd/simulator.
-// Usage: bun e2e/dashboard.mjs URL HOME_ASSISTANT_URL [SCREENSHOT_DIR]
+// Usage: bun e2e/dashboard.mjs URL HOME_ASSISTANT_URL OIDC_URL [SCREENSHOT_DIR]
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 
-const [url, homeAssistant, screenshots] = process.argv.slice(2);
+const [url, homeAssistant, oidc, screenshots] = process.argv.slice(2);
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || Bun.which("chromium") });
 const problems = [];
 
@@ -252,6 +252,35 @@ try {
   await card(page, "Printers").getByText("Garage").waitFor();
   await nav(page, "Devices");
   await page.getByText("Online", { exact: true }).waitFor();
+
+  step("sign-in through a provider");
+  const configure = async (data) => {
+    const response = await page.request.patch(`${url}/api/collections/users`, { headers: { Authorization: token }, data });
+    assert.equal(response.status(), 200, await response.text());
+  };
+  const endpoint = (name) => `${oidc}/${name}/`;
+  await configure({ oauth2: { enabled: true, providers: [{
+    name: "oidc", displayName: "Authentik", clientId: "pipanda", clientSecret: "oidc-secret", pkce: true,
+    authURL: endpoint("authorize"), tokenURL: endpoint("token"), userInfoURL: endpoint("userinfo"),
+  }] } });
+  await nav(page, "Settings");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  const provider = page.getByRole("button", { name: "Sign in with Authentik" });
+  await provider.waitFor();
+  await shot(page, "sign-in-provider");
+  // A popup that was closed must not block the next attempt.
+  await page.context().route(`${oidc}/**`, (route) => route.fulfill({ body: "closed" }));
+  const abandoned = page.waitForEvent("popup");
+  await provider.click();
+  await (await abandoned).close();
+  await page.context().unroute(`${oidc}/**`);
+  await provider.click();
+  await card(page, "Your account").getByText("sso@example.com").waitFor();
+  await card(page, "Your account").getByText("Admin", { exact: true }).waitFor();
+  await configure({ passwordAuth: { enabled: false } });
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await provider.waitFor();
+  assert.equal(await page.getByLabel("Password").count(), 0, "the password form shows although it is off");
 
   assert.deepEqual(problems, []);
   console.log("Browser test passed");

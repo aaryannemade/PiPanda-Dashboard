@@ -1,4 +1,4 @@
-import PocketBase, { BaseAuthStore, type SendOptions } from "pocketbase";
+import PocketBase, { BaseAuthStore, ClientResponseError, type SendOptions } from "pocketbase";
 import { createSignal } from "solid-js";
 import type { Printer, User } from "./types";
 
@@ -38,6 +38,27 @@ export async function signIn(email: string, password: string): Promise<void> {
   const fresh = new PocketBase("/", new BaseAuthStore());
   const { token, record } = await fresh.collection("users").authWithPassword(email, password);
   pb.authStore.save(token, record);
+}
+
+/** Leaves out the token: an ended session would be answered with a 401. */
+export const signInMethods = () => pb.collection("users").listAuthMethods({ headers: { Authorization: "" } });
+
+/** Like `fresh` above, but shared so that a new attempt cancels the last one. */
+const popupClient = new PocketBase("/", new BaseAuthStore());
+
+/**
+ * Signs in through a provider's popup. Returns without a session when another
+ * attempt replaced this one. Call it directly from a click, or the browser
+ * blocks the popup.
+ */
+export async function signInWith(provider: string): Promise<void> {
+  try {
+    const { token, record } = await popupClient.collection("users").authWithOAuth2({ provider, requestKey: "oauth2" });
+    popupClient.authStore.clear();
+    pb.authStore.save(token, record);
+  } catch (error) {
+    if (!(error instanceof ClientResponseError && error.isAbort)) throw error;
+  }
 }
 
 export async function signOut(): Promise<void> {

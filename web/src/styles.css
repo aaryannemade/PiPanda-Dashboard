@@ -1644,6 +1644,17 @@ button:disabled {
   gap: 15px;
 }
 
+.sign-in-providers {
+  display: grid;
+  gap: 10px;
+}
+
+.sign-in-providers + .settings-form {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
 .settings-form label {
   display: flex;
   flex-direction: column;

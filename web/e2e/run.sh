@@ -16,4 +16,5 @@ for _ in {1..100}; do
   sleep 0.1
 done
 ha="$(sed -n 's|^Home Assistant: \(.*\) / .*|\1|p' "$tmp/log")"
-(cd web && bun e2e/dashboard.mjs "http://$address" "$ha" "$@") || { cat "$tmp/log" >&2; exit 1; }
+oidc="$(sed -n 's|^OpenID Connect: \([^ ]*\) / .*|\1|p' "$tmp/log")"
+(cd web && bun e2e/dashboard.mjs "http://$address" "$ha" "$oidc" "$@") || { cat "$tmp/log" >&2; exit 1; }
