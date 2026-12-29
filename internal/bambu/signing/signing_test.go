@@ -6,8 +6,6 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"crypto/x509/pkix"
-	"encoding/base64"
-	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
@@ -75,22 +73,6 @@ func TestBlobCipherKnownAnswer(t *testing.T) {
 	}
 }
 
-// makeBlob wraps a key the way Bambu's certificate service does.
-func makeBlob(key *rsa.PrivateKey) string {
-	width := len(key.Primes[0].Bytes())
-	data := make([]byte, 32+5*width)
-	binary.LittleEndian.PutUint32(data, 0x534b4559)
-	binary.LittleEndian.PutUint32(data[4:], 1)
-	for i, value := range []*big.Int{key.Primes[0], key.Primes[1], key.Precomputed.Dp, key.Precomputed.Dq, key.Precomputed.Qinv} {
-		binary.LittleEndian.PutUint32(data[12+4*i:], uint32(width))
-		value.FillBytes(data[32+i*width : 32+(i+1)*width])
-	}
-	blob := make([]byte, blobHeader)
-	_, _ = rand.Read(blob[:12])
-	binary.LittleEndian.PutUint32(blob[28:], uint32(len(data)))
-	return base64.StdEncoding.EncodeToString(append(blob, blobXOR(blob[:12], data)...))
-}
-
 func issue(t *testing.T, key *rsa.PrivateKey, from, to time.Time) string {
 	t.Helper()
 	issuer := &x509.Certificate{Subject: pkix.Name{CommonName: "GLOF-test.bambulab.com"}}
@@ -110,7 +92,7 @@ func TestProvision(t *testing.T) {
 	other, _ := rsa.GenerateKey(rand.Reader, 2048)
 	now := time.Now()
 	valid := issue(t, key, now.Add(-time.Hour), now.Add(time.Hour))
-	ok := map[string]any{"code": 0, "cert": valid, "key": makeBlob(key), "crl": []string{fakeCRL}}
+	ok := map[string]any{"code": 0, "cert": valid, "key": WrapKey(key), "crl": []string{fakeCRL}}
 	with := func(name string, value any) map[string]any {
 		out := map[string]any{}
 		for k, v := range ok {
@@ -125,7 +107,7 @@ func TestProvision(t *testing.T) {
 		err    string
 	}{
 		"valid":        {200, ok, ""},
-		"wrong key":    {200, with("key", makeBlob(other)), "does not match"},
+		"wrong key":    {200, with("key", WrapKey(other)), "does not match"},
 		"expired":      {200, with("cert", issue(t, key, now.Add(-2*time.Hour), now.Add(-time.Hour))), "not currently valid"},
 		"no crl":       {200, with("crl", nil), "revocation"},
 		"damaged blob": {200, with("key", "AAAA"), "framing"},
