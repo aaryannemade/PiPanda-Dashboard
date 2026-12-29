@@ -18,7 +18,7 @@ Implemented so far: the backend that talks to the printer.
 
 | Piece | State |
 | --- | --- |
-| Nix dev shell | done |
+| devenv + direnv dev environment | done |
 | Bambu cloud authentication (password, emailed code, authenticator app) | done, code path for authenticator app untested |
 | Cloud MQTT status stream | done |
 | LAN-mode MQTT status stream | done, needs `PIPANDA_PRINTER_HOST` |
@@ -32,7 +32,8 @@ Implemented so far: the backend that talks to the printer.
 ## Getting started
 
 ```sh
-nix develop
+direnv allow             # or: devenv shell
+just install
 just build
 ```
 
@@ -52,7 +53,7 @@ just web                # Vite frontend on 127.0.0.1:5173
 
 Run `just` to list all development recipes. `just check` runs formatting,
 type-checking and unit tests; `just ci` also validates the camera deployment,
-cross-compiles for the Pi and evaluates the flake.
+and cross-compiles for the Pi.
 
 Add `--verbose` to any command to log protocol steps to stderr. Credentials are
 redacted: the access token is never printed, the MQTT username appears as a
@@ -60,7 +61,7 @@ redacted: the access token is never printed, the MQTT username appears as a
 `watch --raw` dumps each report payload verbatim, which is the useful thing to
 capture when the status model gets something wrong.
 
-`login` stores an access token in `$PIPANDA_STATE_DIR` (the dev shell points this
+`login` stores an access token in `$PIPANDA_STATE_DIR` (devenv points this
 at `./.state`), falling back to `$XDG_STATE_HOME/pipanda`. The file is written
 `0600`. Bambu access tokens are bearer credentials valid for about three months
 and the refresh endpoint has been dead for a while, so when one expires the fix
@@ -314,7 +315,7 @@ For print controls on authorization-control firmware, provision current signing
 credentials after logging in, then restart the API:
 
 ```sh
-nix develop --command just signing-setup
+devenv shell -- just signing-setup
 ```
 
 No Developer Mode is required. Credentials are stored mode 0600 in the private

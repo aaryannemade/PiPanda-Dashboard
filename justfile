@@ -15,12 +15,12 @@ run *args:
 # Format Zig and Nix sources.
 fmt:
     zig fmt src build.zig
-    nix fmt -- flake.nix
+    nixfmt devenv.nix
 
 # Check formatting without changing files.
 fmt-check:
     zig fmt --check src build.zig
-    nix fmt -- --check flake.nix
+    nixfmt --check devenv.nix
 
 # Type-check the Zig executable without emitting it.
 typecheck:
@@ -93,9 +93,5 @@ camera-check:
 cross-pi:
     zig build -Dtarget=aarch64-linux-musl -Dcpu=baseline -Doptimize=ReleaseSafe
 
-# Evaluate all flake outputs without building them.
-flake-check:
-    nix flake check --no-build
-
 # Run the complete local validation suite.
-ci: check web-build camera-check cross-pi flake-check
+ci: check web-build camera-check cross-pi

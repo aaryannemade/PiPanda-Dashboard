@@ -293,7 +293,7 @@ both LAN and cloud MQTT. Developer Mode is **not required** when signing
 credentials are available. After logging in, provision them once:
 
 ```sh
-nix develop --command just signing-setup
+devenv shell -- just signing-setup
 ```
 
 Restart the backend afterward. The setup helper uses Bun (already in the dev

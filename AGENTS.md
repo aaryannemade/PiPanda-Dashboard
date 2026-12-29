@@ -7,24 +7,27 @@ undocumented and reverse engineered, so treat working protocol code as load-bear
 
 ## Toolchain is not on PATH
 
-Nothing (`zig`, `bun`, `just`, `shellcheck`, `yq`) is installed globally. Every
-command must go through the flake dev shell:
+Nothing (`go`, `zig`, `bun`, `just`, `shellcheck`, `yq`) is installed globally.
+The toolchain comes from devenv (`devenv.nix`), which direnv loads through
+`.envrc` after a one-time `direnv allow`. From a shell without direnv, prefix
+commands:
 
 ```sh
-nix develop --command just check
-nix develop --command zig build run -- watch --lan
+devenv shell -- just check
+devenv shell -- zig build run -- watch --lan
 ```
 
-The shell also exports `ZIG_GLOBAL_CACHE_DIR=$PWD/.zig-cache/global` and
-`PIPANDA_STATE_DIR=$PWD/.state`. Running `zig` outside it will miss both.
+The environment also exports `ZIG_GLOBAL_CACHE_DIR=$PWD/.zig-cache/global`,
+`PIPANDA_STATE_DIR=$PWD/.state` and `CGO_ENABLED=0`. Running `zig` outside it
+will miss them. Zig is pinned to 0.16 (`zig_0_16`), the version this code targets.
 
 ## Commands
 
 | Task | Command |
 | --- | --- |
 | Fast full check | `just check` (= `fmt-check` -> `typecheck` -> `test` -> `web-check`) |
-| Full local CI | `just ci` (adds `web-build`, `camera-check`, `cross-pi`, `flake-check`) |
-| Format | `just fmt` (`zig fmt src build.zig` + `nix fmt flake.nix`) |
+| Full local CI | `just ci` (adds `web-build`, `camera-check`, `cross-pi`) |
+| Format | `just fmt` (`zig fmt src build.zig` + `nixfmt devenv.nix`) |
 | Type-check Zig only | `zig build check` (no binary emitted; also what zls uses) |
 | Unit tests | `zig build test --summary all` |
 | Frontend deps | `just install` (bun, `--frozen-lockfile`; never npm/pnpm/yarn) |

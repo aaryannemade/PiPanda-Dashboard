@@ -1,5 +1,5 @@
 // Fetch current Bambu application signing credentials for a user's dashboard.
-// Run through `nix develop --command just signing-setup` after login.
+// Run through `devenv shell -- just signing-setup` after login.
 // Protocol references (independent implementation, no upstream library code):
 // https://github.com/lordbagel42/bambu-rea/blob/main/pkg/bambu/cloud/iotcert.go
 // https://github.com/ClusterM/open-bamboo-networking/blob/master/research/10.02-secrets.md
@@ -127,7 +127,7 @@ function privateKeyFromBlob(blob) {
 
 async function setup() {
   const dir = process.env.PIPANDA_STATE_DIR;
-  if (!dir) throw new Error("Run this using nix develop --command just signing-setup");
+  if (!dir) throw new Error("Run this using devenv shell -- just signing-setup");
   const credentials = JSON.parse(await fs.readFile(path.join(dir, "credentials.json"), "utf8"));
   const sessionKey = crypto.randomBytes(32);
   const nonce = crypto.randomBytes(12);
