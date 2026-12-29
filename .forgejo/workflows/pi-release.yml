@@ -58,7 +58,7 @@ jobs:
           no-cache: true
 
       - name: Install frontend dependencies
-        run: bun install --cwd frontend --frozen-lockfile
+        run: bun install --cwd web --frozen-lockfile
 
       - name: Install runner dependencies
         shell: bash
@@ -75,14 +75,14 @@ jobs:
           zig fmt --check src build.zig
           zig build check
           zig build test --summary all
-          bun run --cwd frontend check
+          bun run --cwd web check
           bun tools/signing-setup.mjs --self-test
           bash -n deploy/pi-os/*.sh deploy/pi-os/pipanda-camera-source deploy/pi-os/pipanda-camera-test deploy/pi-os/pipanda-signing-refresh deploy/pi-os/pipanda.bash-completion deploy/pi-os/tests/*.sh
           shellcheck deploy/pi-os/*.sh deploy/pi-os/pipanda-camera-source deploy/pi-os/pipanda-camera-test deploy/pi-os/pipanda-signing-refresh deploy/pi-os/pipanda.bash-completion deploy/pi-os/tests/*.sh
           bash deploy/pi-os/tests/run.sh
 
       - name: Build frontend
-        run: bun run --cwd frontend build
+        run: bun run --cwd web build
 
       - name: Cross-compile static backend
         run: >-
@@ -138,7 +138,7 @@ jobs:
           bash deploy/pi-os/make-installer.sh \
             "$VERSION" \
             zig-out/bin/pipanda \
-            frontend/dist \
+            web/dist \
             release/go2rtc \
             "release/$INSTALLER"
           (cd release && sha256sum "$INSTALLER" >"$INSTALLER.sha256")

@@ -32,19 +32,19 @@ test:
 
 # Install frontend dependencies from the lockfile.
 install:
-    bun install --cwd frontend --frozen-lockfile
+    bun install --cwd web --frozen-lockfile
 
 # Run the SolidJS Vite development server.
 web *args:
-    bun run --cwd frontend dev {{args}}
+    bun run --cwd web dev {{args}}
 
 # Type-check the SolidJS frontend.
 web-check:
-    bun run --cwd frontend check
+    bun run --cwd web check
 
 # Build the production frontend bundle.
 web-build:
-    bun run --cwd frontend build
+    bun run --cwd web build
 
 # Run the fast backend and frontend development checks.
 check: fmt-check typecheck test web-check signing-check
