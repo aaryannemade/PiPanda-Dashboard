@@ -1,6 +1,6 @@
 # Go + PocketBase rewrite plan
 
-Status: **Phases 0-5 done, 6 and 7 waiting for real hardware**. Branch: `pocketbase-rewrite`. The Zig backend is preserved
+Status: **merged; the camera and 24-hour run on the Pi are left**. The Zig backend is preserved
 at the tag `archive/zig-backend` (`5fd29ff`, v0.1.6).
 
 There is no data migration. A Pi moving to this version signs in to Bambu Lab
