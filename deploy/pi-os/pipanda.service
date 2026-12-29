@@ -1,29 +1,33 @@
 [Unit]
-Description=PiPanda dashboard backend
+Description=PiPanda dashboard
 Documentation=https://git.hellish.dev/adg/pipanda-dashboard
 Wants=network-online.target
 After=network-online.target
 
 [Service]
 Type=simple
-DynamicUser=yes
+# A fixed user, not DynamicUser: `sudo pipanda setup` has to open the same
+# database, and a dynamic user's state directory is closed to everyone else.
+User=pipanda-web
+Group=pipanda-web
 StateDirectory=pipanda
-WorkingDirectory=/var/lib/pipanda
-# Use the writable StateDirectory as the working directory. A relative path
-# avoids systemd DynamicUser's /var/lib/pipanda -> private/pipanda symlink when
-# the credentials store ensures its directory exists.
-Environment=PIPANDA_STATE_DIR=.
+StateDirectoryMode=0700
+UMask=0077
+Environment=PIPANDA_STATE_DIR=/var/lib/pipanda
+Environment=PIPANDA_HTTP_ADDR=:80
+# The Pi Zero 2 W has 512 MB, shared with the camera.
+Environment=GOMEMLIMIT=90MiB
 EnvironmentFile=-/etc/pipanda/pipanda.env
-# Refresh before the backend loads its signer, including after a reboot.
-# Offline/expired-login failures must not prevent monitoring with existing keys.
-ExecStartPre=-/usr/local/bin/pipanda-signing-refresh
 ExecStart=/usr/local/bin/pipanda serve
 Restart=on-failure
 RestartSec=3s
 TimeoutStopSec=15s
 
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 NoNewPrivileges=yes
 PrivateTmp=yes
+PrivateDevices=yes
 ProtectHome=yes
 ProtectSystem=strict
 ProtectKernelTunables=yes
