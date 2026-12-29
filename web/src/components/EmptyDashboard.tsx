@@ -4,7 +4,6 @@ import { Icon } from "./Icon";
 interface EmptyDashboardProps {
   /** Printers exist, but all of them are turned off in Settings. */
   disabled: boolean;
-  onOpenSettings: () => void;
 }
 
 export function EmptyDashboard(props: EmptyDashboardProps) {
@@ -17,7 +16,7 @@ export function EmptyDashboard(props: EmptyDashboardProps) {
           ? props.disabled ? "Turn one on in Settings." : "Sign in to Bambu Lab in Settings to add your printer."
           : "Ask an admin to add one."}
       </p>
-      {isAdmin() && <button type="button" class="settings-button" onClick={props.onOpenSettings}>Open Settings</button>}
+      {isAdmin() && <a class="settings-button" href="/settings">Open Settings</a>}
     </section>
   );
 }

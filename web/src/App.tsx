@@ -1,28 +1,20 @@
-import { Match, Show, Switch, createEffect, createMemo, createSignal, onSettled } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { Show, createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import { errorText, openMediaSession } from "./api";
-import { BottomNav, type View } from "./components/BottomNav";
-import { ConnectionBanner } from "./components/ConnectionBanner";
-import { EmptyDashboard } from "./components/EmptyDashboard";
-import { PrinterDashboard } from "./components/PrinterDashboard";
-import { SettingsPage } from "./components/SettingsPage";
+import { BottomNav } from "./components/BottomNav";
 import { SignInPage } from "./components/SignInPage";
+import { PrintersContext } from "./lib/printers";
 import { pb, printers, refreshSession, user } from "./pocketbase";
 import type { Printer } from "./types";
 
-const SELECTED_KEY = "pipanda:printer";
 /** The media cookie lasts an hour. */
 const MEDIA_RENEW_MS = 30 * 60_000;
 
-function Main() {
-  const [view, setView] = createSignal<View>("devices");
+function Main(props: { children: JSX.Element }) {
   const [list, setList] = createSignal<Printer[]>();
   const [error, setError] = createSignal<string>();
-  const [selected, setSelected] = createSignal(localStorage.getItem(SELECTED_KEY));
   const [mediaReady, setMediaReady] = createSignal(false);
   let mediaRenewed = 0;
-
-  const enabled = createMemo(() => (list() ?? []).filter((printer) => printer.enabled));
-  const currentId = createMemo(() => (enabled().find((printer) => printer.id === selected()) ?? enabled()[0])?.id);
 
   const load = async () => {
     try {
@@ -67,35 +59,18 @@ function Main() {
     };
   });
 
-  const select = (id: string) => {
-    localStorage.setItem(SELECTED_KEY, id);
-    setSelected(id);
-  };
-
   return (
-    <div class="app-shell">
-      <Switch>
-        <Match when={view() === "settings"}>
-          <SettingsPage printers={list() ?? []} onPrintersChanged={() => void load()} />
-        </Match>
-        <Match when={currentId()} keyed>
-          {(id) => <PrinterDashboard id={id} printers={enabled()} onSelect={select} mediaReady={mediaReady()} />}
-        </Match>
-        <Match when={true}>
-          <main class="dashboard">
-            <ConnectionBanner message={error()} onRetry={() => void load()} />
-            <Show when={list()}>
-              <EmptyDashboard disabled={(list() ?? []).length > 0} onOpenSettings={() => setView("settings")} />
-            </Show>
-          </main>
-        </Match>
-      </Switch>
-      <BottomNav view={view()} onNavigate={setView} />
-    </div>
+    <PrintersContext value={{ list, error, reload: () => void load(), mediaReady }}>
+      <div class="app-shell">
+        {props.children}
+        <BottomNav />
+      </div>
+    </PrintersContext>
   );
 }
 
-function App() {
+/** The root layout. Its children are the page for the current address. */
+function App(props: { children: JSX.Element }) {
   const userId = createMemo(() => user()?.id);
   // The realtime connection belongs to one session. Never reuse it for another.
   createEffect(userId, (id) => {
@@ -103,7 +78,7 @@ function App() {
   });
   return (
     <Show when={userId()} keyed fallback={<SignInPage />}>
-      <Main />
+      <Main>{props.children}</Main>
     </Show>
   );
 }

@@ -1304,6 +1304,7 @@ button:disabled {
   backdrop-filter: blur(22px);
 }
 
+.bottom-nav a,
 .bottom-nav button {
   display: flex;
   align-items: center;
@@ -1314,9 +1315,10 @@ button:disabled {
   background: transparent;
   color: #888c89;
   font-size: 0.7rem;
+  text-decoration: none;
 }
 
-.bottom-nav button.active {
+.bottom-nav a[aria-current="page"] {
   color: var(--green);
 }
 
@@ -1324,7 +1326,7 @@ button:disabled {
   opacity: 0.35;
 }
 
-.bottom-nav button.active span {
+.bottom-nav a[aria-current="page"] span {
   color: #e8eae8;
 }
 

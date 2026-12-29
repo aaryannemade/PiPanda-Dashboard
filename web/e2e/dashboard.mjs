@@ -36,7 +36,7 @@ async function superuserToken() {
 }
 
 const shot = async (page, name) => screenshots && page.screenshot({ path: `${screenshots}/${name}.png`, fullPage: true });
-const nav = (page, name) => page.getByRole("navigation").getByRole("button", { name }).click();
+const nav = (page, name) => page.getByRole("navigation").getByRole("link", { name }).click();
 const card = (page, name) => page.getByRole("region", { name, exact: true });
 const step = (name) => console.log(`- ${name}`);
 
@@ -48,7 +48,23 @@ try {
   await shot(page, "sign-in");
   await signIn(page, "admin@example.com", "password123");
   await page.getByText("No printer yet").waitFor();
-  await page.getByRole("button", { name: "Open Settings" }).click();
+  await page.getByRole("link", { name: "Open Settings" }).click();
+
+  step("pages have addresses");
+  const settings = page.getByRole("heading", { name: "Settings" });
+  await settings.waitFor();
+  assert.equal(new URL(page.url()).pathname, "/settings");
+  await page.reload();
+  await settings.waitFor();
+  assert.equal(await page.locator('[aria-current="page"]').innerText(), "Settings");
+  await page.goBack();
+  await page.getByText("No printer yet").waitFor();
+  await page.goForward();
+  await settings.waitFor();
+  await page.goto(`${url}/no-such-page`);
+  await page.getByText("No printer yet").waitFor();
+  assert.equal(new URL(page.url()).pathname, "/");
+  await nav(page, "Settings");
 
   step("Bambu login with an emailed code");
   const bambu = card(page, "Bambu Lab");
@@ -178,7 +194,12 @@ try {
   assert.equal(await form.getByLabel("Name").inputValue(), "Unsaved");
 
   step("Home Assistant and users from PocketBase");
-  await card(page, "Users and Home Assistant").getByRole("link", { name: "Open PocketBase" }).waitFor();
+  // The router must leave this link to the browser.
+  const opened = page.waitForEvent("popup");
+  await card(page, "Users and Home Assistant").getByRole("link", { name: "Open PocketBase" }).click();
+  const pocketbase = await opened;
+  await pocketbase.waitForURL(/\/_\//);
+  await pocketbase.close();
   await shot(page, "settings");
   const token = await superuserToken();
   const create = async (collection, data) => {
@@ -227,6 +248,10 @@ try {
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.getByRole("button", { name: "Sign in" }).waitFor();
   assert.equal((await page.request.get(`${url}/camera/stream.html`)).status(), 401, "the camera is open after sign-out");
+  await signIn(page, "admin@example.com", "password123");
+  await card(page, "Printers").getByText("Garage").waitFor();
+  await nav(page, "Devices");
+  await page.getByText("Online", { exact: true }).waitFor();
 
   assert.deepEqual(problems, []);
   console.log("Browser test passed");
