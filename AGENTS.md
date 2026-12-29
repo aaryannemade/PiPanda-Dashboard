@@ -78,6 +78,9 @@ route only for live state, commands, or something that needs a secret.
   browser reads, so one stuck phone would stop updates for everyone.
 - **Sign-in uses a client without a stored session.** PocketBase answers 401 to any
   request with an ended session, even a sign-in.
+- **`oauthSignIn` replaces `CreateData` and marks users verified.** The browser fills
+  `CreateData`, so it could ask for the admin role. PocketBase gives an unverified
+  user a random password at their first provider sign-in.
 - **The camera proxy allows four paths.** go2rtc's other API can start programs.
 
 ## Security

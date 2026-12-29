@@ -31,7 +31,8 @@ to add your printer.
 
 Other users, passwords, and Home Assistant are managed in PocketBase, at
 `http://<hostname>.local/_/` with the same sign-in. The [Raspberry Pi
-guide](deploy/pi-os/README.md#users-and-home-assistant) shows how.
+guide](deploy/pi-os/README.md#users-and-home-assistant) shows how, and how to sign in
+with Authentik or another OpenID Connect provider instead.
 
 Update later with `pipanda update`. Version 0.2 replaced the whole backend, so
 after an update from 0.1 you create an account and sign in to Bambu Lab and Home

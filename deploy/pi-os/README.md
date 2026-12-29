@@ -98,6 +98,30 @@ that `pipanda setup` created.
 Saving the `home_assistant` record tests the connection. PocketBase blurs the token
 until you click it, and shows it encrypted once it is saved.
 
+### Sign in with Authentik or another provider
+
+People can sign in through any OpenID Connect provider. Whoever the provider lets
+in gets an account at the first sign-in, so limit access there: in Authentik, bind
+your groups to the application.
+
+1. In the provider, allow the redirect URI `http://<hostname>.local/api/oauth2-redirect`,
+   and one more for every other address you open PiPanda at.
+2. In PocketBase, open the settings of the `users` collection, then **Options** and
+   **OAuth2**, and add **OpenID Connect**. For Authentik the URLs are
+   `https://<authentik>/application/o/authorize/`, `.../application/o/token/` and
+   `.../application/o/userinfo/`.
+
+- **Admins** are the members of the provider's group `pipanda-admins`; everyone else
+  is a member. The role is updated at every sign-in, from the `groups` claim that
+  Authentik sends with the `profile` scope. A provider without that claim creates
+  members and leaves existing roles alone.
+- **The email must be verified** by the provider (`email_verified`). An existing user
+  with the same email is linked and keeps their password.
+- **Provider only:** turn off password sign-in in the same Options tab. PocketBase
+  itself, at `/_/`, always keeps its own password.
+- **Removing someone** from the provider stops new sign-ins, but not a session that is
+  already open. Delete their record in `users` as well to end it at once.
+
 The other collections belong to PiPanda. Use Settings in the dashboard for those.
 
 ### Backups
