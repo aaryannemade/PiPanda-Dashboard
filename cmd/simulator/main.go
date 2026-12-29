@@ -58,6 +58,8 @@ func run() error {
 	}
 	ha := fake.NewHomeAssistant()
 	defer ha.Close()
+	oidc := fake.NewOIDC(map[string]any{"sub": "sso", "email": "sso@example.com", "email_verified": true, "name": "SSO", "groups": []string{"pipanda-admins"}})
+	defer oidc.Close()
 	camera := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		_, _ = fmt.Fprint(w, `<body style="background:#234;color:#fff">Simulated camera</body>`)
@@ -83,6 +85,7 @@ func run() error {
 	fmt.Printf("Dashboard:      http://%s  (%s / %s)\n", address, email, password)
 	fmt.Printf("Bambu Lab:      any email / %s, code %s\n", fake.Password, fake.Code)
 	fmt.Printf("Home Assistant: %s / %s\n", ha.URL, fake.HomeAssistantToken)
+	fmt.Printf("OpenID Connect: %s / %s / %s\n", oidc.URL, fake.OIDCClient, fake.OIDCSecret)
 	return a.Serve(address)
 }
 

@@ -265,6 +265,72 @@ func TestPermissions(t *testing.T) {
 	}
 }
 
+func TestOAuthSignIn(t *testing.T) {
+	e := setup(t, 0)
+	provider := fake.NewOIDC(nil)
+	t.Cleanup(provider.Close)
+	const users = "/api/collections/users"
+	signIn := func(status int, claims object) response {
+		t.Helper()
+		provider.SignInAs(claims)
+		return e.guest.want(status, "POST", users+"/auth-with-oauth2", object{
+			"provider": "oidc", "code": "oidc-code", "codeVerifier": "v", "redirectURL": e.url + "/api/oauth2-redirect",
+			"createData": object{"role": "admin", "email": "forged@example.com", "password": "password789", "passwordConfirm": "password789"},
+		})
+	}
+	claims := func(id, email string, groups ...string) object {
+		return object{"sub": id, "email": email, "email_verified": true, "name": "New", "picture": "https://x.invalid/a.png", "groups": groups}
+	}
+	password := func(status int, email, password string) {
+		t.Helper()
+		e.guest.want(status, "POST", users+"/auth-with-password", object{"identity": email, "password": password})
+	}
+
+	signIn(403, claims("new", "new@example.com"))
+	e.superuser().want(200, "PATCH", users, object{"oauth2": provider.Settings()})
+
+	// The provider's user gets an account; what the browser asked for is ignored.
+	r := signIn(200, claims("new", "new@example.com", "family"))
+	id := dig(r.json, "record", "id")
+	if dig(r.json, "record", "role") != "member" || dig(r.json, "record", "email") != "new@example.com" {
+		t.Errorf("new user: %s", r.raw)
+	}
+	password(400, "new@example.com", "password789")
+
+	// Each sign-in applies the groups. Without that claim the role stays.
+	noGroups := claims("new", "new@example.com")
+	delete(noGroups, "groups")
+	for _, step := range []struct {
+		claims object
+		role   string
+	}{
+		{claims("new", "new@example.com", "family", "pipanda-admins"), "admin"},
+		{noGroups, "admin"},
+		{claims("new", "new@example.com", "family"), "member"},
+	} {
+		r := signIn(200, step.claims)
+		if dig(r.json, "record", "role") != step.role || dig(r.json, "record", "id") != id {
+			t.Errorf("%v: %s", step.claims["groups"], r.raw)
+		}
+	}
+
+	// An existing account is linked by email and keeps its password.
+	r = signIn(200, claims("boss", "admin@example.com", "pipanda-admins"))
+	if dig(r.json, "record", "id") != e.admin.user.Id || dig(r.json, "record", "role") != "admin" {
+		t.Errorf("existing user: %s", r.raw)
+	}
+	password(200, "admin@example.com", "password123")
+
+	unverified := claims("other", "member@example.com", "pipanda-admins")
+	unverified["email_verified"] = false
+	if r := signIn(403, unverified); r.code() != "email_not_verified" {
+		t.Errorf("unverified email: %s", r.raw)
+	}
+	if n, _ := e.app.CountRecords("users"); n != 3 {
+		t.Errorf("%d users, want 3", n)
+	}
+}
+
 func TestRecordRules(t *testing.T) {
 	e := setup(t, 1)
 	account, printer := e.connect()
@@ -279,7 +345,10 @@ func TestRecordRules(t *testing.T) {
 	// Accounts are managed by superusers only; everyone else reads their own.
 	newUser := object{"email": "x@example.com", "password": "password123", "passwordConfirm": "password123", "role": "admin"}
 	for _, c := range []*client{e.guest, e.member, e.admin} {
-		c.want(403, "POST", records("users", ""), newUser)
+		c.want(400, "POST", records("users", ""), newUser)
+	}
+	if n, _ := e.app.CountRecords("users"); n != 2 {
+		t.Fatalf("there are %d users after rejected sign-ups", n)
 	}
 	for _, c := range []*client{e.member, e.admin} {
 		if r := c.want(200, "GET", records("users", ""), nil); r.json["totalItems"] != 1.0 {

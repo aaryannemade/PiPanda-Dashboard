@@ -41,6 +41,7 @@ func New(s *store.Store, m *manager.Manager) *Server {
 	}
 	m.Publish = server.publish
 	s.App.OnRealtimeSubscribeRequest().BindFunc(server.subscribe)
+	s.App.OnRecordAuthWithOAuth2Request("users").BindFunc(server.oauthSignIn)
 	s.App.OnRecordCreateRequest(store.HA).BindFunc(server.checkHomeAssistant)
 	s.App.OnRecordUpdateRequest(store.HA).BindFunc(server.checkHomeAssistant)
 	return server
