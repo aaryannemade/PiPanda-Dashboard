@@ -29,6 +29,10 @@ installs it. The second creates your admin account. Then open
 `http://<hostname>.local/`, sign in, and sign in to Bambu Lab under **Settings**
 to add your printer.
 
+Other users, passwords, and Home Assistant are managed in PocketBase, at
+`http://<hostname>.local/_/` with the same sign-in. The [Raspberry Pi
+guide](deploy/pi-os/README.md#users-and-home-assistant) shows how.
+
 Update later with `pipanda update`. Version 0.2 replaced the whole backend, so
 after an update from 0.1 you create an account and sign in to Bambu Lab and Home
 Assistant again.

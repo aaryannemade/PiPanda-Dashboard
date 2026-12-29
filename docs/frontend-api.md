@@ -14,12 +14,14 @@ Both take the token from `POST /api/collections/users/auth-with-password` in the
 ## Roles
 
 There are two roles, `admin` and `member`. Every signed-in user sees and controls
-every printer. Only admins manage users, printers, Bambu Lab accounts and Home
-Assistant. Nobody can change their own role or delete themselves, so one admin
-always remains.
+every printer. Admins also manage printers and Bambu Lab accounts.
 
-Sign-up is closed. `pipanda setup` creates the first admin, together with a
-PocketBase superuser for the database dashboard at `/_/`.
+Users and Home Assistant have no write rules at all. They are managed in the
+PocketBase dashboard at `/_/`, which needs a superuser.
+
+Sign-up is closed. `pipanda setup` creates the first admin and a superuser with
+the same email and password. They are separate records, so changing one password
+later does not change the other. Running `setup` again sets both.
 
 ## Errors
 
@@ -54,10 +56,6 @@ Request bodies are strict JSON: an unknown field is a `422 invalid_body`.
 | `GET /bambu/accounts/{id}/devices` | A | Printers on the account |
 | `POST /bambu/accounts/{id}/printers` | A | Add one by `serial` |
 | `POST /bambu/accounts/{id}/signing` | A | Renew the signing keys now |
-| `GET /homeassistant` | U | Address and entities, never the token |
-| `PUT /homeassistant` | A | Check the connection, then save it |
-| `POST /homeassistant/test` | A | Check the saved connection |
-| `DELETE /homeassistant` | A | Remove it |
 | `GET /homeassistant/entities` | U | Current states of the configured entities |
 | `POST /homeassistant/control` | U | `group`, `entity_id`, and `on` or `percentage` |
 | `GET /makerworld/models` | U | `keyword`, `offset`, `limit` (at most 48) |
@@ -73,8 +71,16 @@ so nothing retries it.
 speed, temperature and fan commands need signing keys, which the backend fetches
 and renews by itself.
 
-Changing the Home Assistant address needs the token again. Otherwise the stored
-token could be sent to any address.
+## Home Assistant
+
+Two collections, edited in the PocketBase dashboard:
+
+- `home_assistant` holds one record with `base_url` and `token`. Saving it tests the
+  connection first. The token is stored encrypted, and changing the address needs
+  the token again; otherwise the stored one could be sent anywhere.
+- `home_assistant_entities` holds one record per entity: `entity_id`, `group`
+  (`light`, `temperature` or `fan`) and `position`. Nothing else in Home Assistant
+  can be seen or controlled.
 
 ## Live updates
 

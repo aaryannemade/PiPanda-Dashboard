@@ -72,7 +72,7 @@ remove nginx and Node.js with apt if nothing else uses them.
 ## Configuration
 
 `/etc/pipanda/pipanda.env` holds the two settings the service needs before the
-dashboard is up. Everything else is in the dashboard's Settings.
+dashboard is up. Printers and the Bambu Lab sign-in are in the dashboard's Settings.
 
 ```sh
 PIPANDA_HTTP_ADDR=:80
@@ -84,9 +84,21 @@ Restart after a change with `sudo systemctl restart pipanda.service`.
 PiPanda speaks plain HTTP. For anything beyond a trusted network, set
 `PIPANDA_HTTP_ADDR=127.0.0.1:8080` and put a TLS reverse proxy in front.
 
-The PocketBase dashboard at `/_/` opens with the same sign-in as `pipanda setup`
-created. It gives full access to the database, so change data there only if you
-know why.
+### Users and Home Assistant
+
+These are managed in PocketBase, at `http://<hostname>.local/_/`. Use the sign-in
+that `pipanda setup` created.
+
+| Collection | What to do there |
+| --- | --- |
+| `users` | Add people, choose `admin` or `member`, set passwords |
+| `home_assistant` | Add one record with the address and a long-lived access token |
+| `home_assistant_entities` | Add one record per light, temperature or fan |
+
+Saving the `home_assistant` record tests the connection. PocketBase blurs the token
+until you click it, and shows it encrypted once it is saved.
+
+The other collections belong to PiPanda. Use Settings in the dashboard for those.
 
 ### Backups
 

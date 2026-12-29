@@ -42,6 +42,10 @@ browser test. Keep the two in sync.
   `/api/v1` client. `web/dist` is embedded, so run `just web-build` before
   building a binary; an empty `dist` builds without an error.
 
+Users and Home Assistant are edited only in the PocketBase dashboard, so their
+fields carry `Help` texts and `server.checkHomeAssistant` tests the connection on
+save. Do not add settings pages for them to the app.
+
 Stored data goes through PocketBase's record API and its rules. Add an `/api/v1`
 route only for live state, commands, or something that needs a secret.
 
